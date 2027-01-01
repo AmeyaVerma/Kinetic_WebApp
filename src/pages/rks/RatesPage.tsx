@@ -7,7 +7,7 @@ import { isKineticCompany, isRksCompany } from '../../lib/company'
 import { dayWord, tight } from '../../lib/companyFigures'
 import { useShowAll } from '../../lib/exportAll'
 import { profitTone } from '../../lib/profitTone'
-import { boxesOf, busiestPol, dayOf, found, laneOf, lineOf, missingOf, optionsOf, portWord, quoteOf, quoteText, sizeShown, teuRates, trendOf, type Pick3, type RateRow, type RatesBoard } from '../../lib/ratesBoard'
+import { boxesOf, busiestPol, dayOf, found, laneOf, lineName, lineOf, missingOf, optionsOf, portWord, quoteOf, quoteText, sizeShown, teuRates, trendOf, type Pick3, type RateRow, type RatesBoard } from '../../lib/ratesBoard'
 import { FigCard } from '../../components/figures/FigCard'
 import { FigTable, FileButtons } from '../../components/figures/FigTable'
 import { BuyTrend } from '../../components/rates/BuyTrend'
@@ -93,9 +93,9 @@ function Main({ d, pick, set, link }: { d: RatesBoard; pick: Pick3; set: SetPick
     <FigTable title={`Rates we did${any ? `, ${wordsOf(d.rows, pick)}` : ''}`} testId="rate-history" total={false} max={15} period={[wordsOf(d.rows, pick), 'USD per TEU']} rows={list} id={(r) => `${r.id}${r.box}`} to={bkTo} empty="No booking with a rate fits what is picked." cols={[
       { head: 'Booking', v: (r) => r.ref }, { head: 'ETD', v: (r) => dayOf(r), file: (r) => (r.etd ? dayWord(r.etd) : ''), show: (r) => (r.etd ? dayWord(r.etd) : <span className="oex-mut">Not set</span>) }, { head: 'Containers', v: (r) => boxesOf(r) },
       ...(pick.cust ? [] : [{ head: 'Customer', v: (r: RateRow) => r.customer || null, wrap: true }]), ...(pick.pol && pick.pod ? [] : [{ head: 'Route', v: (r: RateRow) => laneOf(r), wrap: true }]),
-      { head: 'Line', v: (r) => r.line }, { head: 'Ocean freight', num: true, v: (r) => rate(r).ocean, fmt: num }, { head: 'Incentive', num: true, v: (r) => rate(r).inc, fmt: num }, { head: 'Final sell', num: true, strong: true, v: (r) => rate(r).sell, fmt: num },
+      { head: 'Line', v: (r) => lineName(r) || null }, { head: 'Ocean freight', num: true, v: (r) => rate(r).ocean, fmt: num }, { head: 'Incentive', num: true, v: (r) => rate(r).inc, fmt: num }, { head: 'Final sell', num: true, strong: true, v: (r) => rate(r).sell, fmt: num },
       { head: 'Buy', num: true, v: (r) => rate(r).buy, fmt: num }, { head: 'Profit', num: true, v: (r) => rate(r).profit, fmt: num, tone: profitTone }, { head: 'State', v: (r) => (r.closed ? 'Closed' : 'Open'), show: (r) => <State r={r} /> }]} foot="Profit = ocean freight less buy; the incentive is left out. A 40' is counted as two TEUs." />
-    <Card title={`Buy rate trend, ${where}`} right={flat.length ? <FileButtons spec={spec} file={`Buy per TEU, ${where}`} /> : undefined}>
+    <Card title={where ? `Buy rate trend, ${where}` : 'Buy rate trend'} right={flat.length ? <FileButtons spec={spec} file={`Buy per TEU, ${where}`} /> : undefined}>
       <p className="cf-foot" style={{ paddingTop: 4, paddingBottom: 10 }}>USD per TEU, one line for each shipping line, by ETD.{pick.pol ? '' : ' The POL with the most bookings; pick another above.'}</p>
       {flat.length ? <BuyTrend lines={trend} hue={hue} /> : <p className="cf-foot">No booking from this POL has a buy yet.</p>}</Card>
     <div className="cf-row cf-2">

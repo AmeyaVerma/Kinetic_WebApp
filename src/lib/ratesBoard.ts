@@ -12,7 +12,9 @@ export interface RateRow {
 export interface RatesBoard { today: string; usd: number | null; target_margin: number | null; rows: RateRow[] }
 const two = (n: number) => Math.round(n * 100) / 100
 export const portWord = (s: string) => portShown(shown(s))
-export const lineOf = (r: RateRow) => r.line?.trim() || 'Line not set'
+/** The shipping line or slot partner; an NVOCC booking without one is the company's own service. */
+export const lineName = (r: RateRow) => r.line?.trim() || (r.nv ? 'Kinetic NVOCC' : '')
+export const lineOf = (r: RateRow) => lineName(r) || 'Line not set'
 export const custKey = (r: RateRow) => r.cid || tight(r.customer) || '-'
 /** "20'", "40' HC": sizes as the owner writes them. */
 export const sizeShown = (box: string) => { const m = /^(20|40|45)\s*'?\s*(.*)$/.exec(box.trim()); return m ? `${m[1]}'${m[2] && !/^(GP|DV|DC|ST)$/i.test(m[2]) ? ` ${m[2]}` : ''}` : box }
@@ -69,15 +71,15 @@ export function trendOf(rows: RateRow[], usd: number | null): TrendLine[] {
   const m = new Map<string, { name: string; days: Map<string, { w: number; t: number; refs: string[] }> }>()
   for (const r of rows) {
     const v = perTeuUsd(r.buy, r.buy_cur, r, usd)
-    if (v === null || !r.line) continue
-    const k = tight(r.line), l = m.get(k) ?? { name: r.line.trim(), days: new Map() }, d = l.days.get(dayOf(r)) ?? { w: 0, t: 0, refs: [] }, w = Math.max(1, r.n) * r.teu!
+    if (v === null || !lineName(r)) continue
+    const k = tight(lineName(r)), l = m.get(k) ?? { name: lineName(r), days: new Map() }, d = l.days.get(dayOf(r)) ?? { w: 0, t: 0, refs: [] }, w = Math.max(1, r.n) * r.teu!
     d.w += w; d.t += v * w; if (!d.refs.includes(r.ref)) d.refs.push(r.ref); l.days.set(dayOf(r), d); m.set(k, l)
   }
   return [...m.values()].map((l) => ({ name: l.name, pts: [...l.days].map(([day, d]) => ({ day, v: two(d.t / d.w), refs: d.refs })).sort((a, b) => a.day.localeCompare(b.day)) }))
     .sort((a, b) => b.pts.length - a.pts.length || a.name.localeCompare(b.name))
 }
 /** The POL with the most buys: what the chart opens with. */
-export const busiestPol = (rows: RateRow[]) => optionsOf(rows.filter((r) => r.buy && r.line), 'pol', { pol: '', pod: '', cust: '' })[0]?.key ?? ''
+export const busiestPol = (rows: RateRow[]) => optionsOf(rows.filter((r) => r.buy && lineName(r)), 'pol', { pol: '', pod: '', cust: '' })[0]?.key ?? ''
 /** Round steps for an axis that holds every value. */
 export function ticksOf(lo: number, hi: number, want = 4): number[] {
   if (lo === hi) { lo -= 50; hi += 50 }
@@ -94,10 +96,10 @@ export function quoteOf(rows: RateRow[], p: Pick3, margin: number | null, inc: n
   const lane = found(rows, { pol: p.pol, pod: p.pod }), sold = p.cust ? lane.find((r) => custKey(r) === p.cust && teuRates(r, usd).sell !== null) : undefined, lines = new Map<string, LineQuote>()
   const last = sold ? { row: sold, sell: teuRates(sold, usd).sell!, inc: teuRates(sold, usd).inc ?? 0 } : null, add = inc ?? 0
   if (p.pol && p.pod) for (const r of lane) {
-    const buy = teuRates(r, usd).buy, k = tight(r.line ?? '')
+    const buy = teuRates(r, usd).buy, k = tight(lineName(r))
     if (buy === null || !k || lines.has(k)) continue
     const ocean = margin === null ? null : two(buy + margin)
-    lines.set(k, { line: r.line!.trim(), row: r, buy, ocean, sell: ocean === null ? null : two(ocean + add) })
+    lines.set(k, { line: lineName(r), row: r, buy, ocean, sell: ocean === null ? null : two(ocean + add) })
   }
   return { last, lines: [...lines.values()].sort((a, b) => a.buy - b.buy) }
 }
