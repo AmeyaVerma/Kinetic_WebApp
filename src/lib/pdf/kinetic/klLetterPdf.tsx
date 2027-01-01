@@ -13,9 +13,9 @@ function Letter({ l, co, f }: { l: ConfirmationLetter; co: KlCompany; f: Fonts }
       <Ctx.Provider value={{ f, dn: 0 }}>
         <Page size="A4" style={PAGE_STYLE(f, 0)}>
           <KlLetterhead co={co} />
-          <KlTitle title="BOOKING CONFIRMATION" sub={l.customer} refs={[['Booking no.', l.bookingRef], ['Date', today]]} />
-          <KlSection title="Your booking"><KlGrid cols={2} cells={l.rows.map(([k, v]) => ({ k, v }))} /></KlSection>
-          {l.cutoffs.length > 0 && <KlSection title="Cut-off dates"><KlGrid cols={Math.min(4, l.cutoffs.length)} cells={l.cutoffs.map(([k, v]) => ({ k, v }))} /></KlSection>}
+          <KlTitle title="BOOKING CONFIRMATION" sub="Thank you for booking with us" refs={[['Booking no.', l.bookingRef], ['Date', today]]} />
+          <KlSection title="Your booking"><KlGrid cols={2} cells={l.rows.map(([k, v]) => ({ k, v, span: v.length > 60 ? 2 : 1 }))} /></KlSection>
+          {l.cutoffs.length > 0 && <KlSection title="Cut-off dates"><KlGrid cols={2} cells={l.cutoffs.map(([k, v]) => ({ k, v, hl: true }))} /></KlSection>}
           {l.cutoffs.length > 0 && <KlNote>Please deliver the cargo within the cut-off dates above. Late arrival may mean the container is rolled to the next sailing.</KlNote>}
           <KlSignOff legalName={co.legalName} signed={false} />
           <KlFooter left={co.legalName} docNo={l.bookingRef} />

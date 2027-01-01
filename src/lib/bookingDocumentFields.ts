@@ -136,7 +136,7 @@ export const BOOKING_DOCUMENT_FIELDS: BookingDocumentFieldSpec[] = [
   { key: 'cfs', label: 'CFS', section: 'shipment', widget: 'text', usedBy: 'Onboard, CAN' },
   { key: 'preCarriageBy', label: 'Pre-carriage by', section: 'shipment', widget: 'text', usedBy: 'BL' },
   { key: 'freightPayableAt', label: 'Freight payable at', section: 'shipment', widget: 'text', usedBy: 'BL' },
-  { key: 'shippedOnBoard', label: 'Shipped on board (SOB)', section: 'shipment', widget: 'date', usedBy: 'Onboard', only: 'Export' },
+  { key: 'shippedOnBoard', label: 'Shipped on board (SOB), same as the ETD', section: 'shipment', widget: 'date', usedBy: 'Onboard', only: 'Export' },
   { key: 'sbNumber', label: 'Shipping bill number', section: 'shipment', widget: 'text', usedBy: 'Onboard', only: 'Export' },
   { key: 'sbDate', label: 'Shipping bill date', section: 'shipment', widget: 'date', usedBy: 'Onboard', only: 'Export' },
   { key: 'leoDate', label: 'Let export order (LEO) date', section: 'shipment', widget: 'date', usedBy: 'Customs', only: 'Export' },

@@ -128,12 +128,14 @@ kl_agent_request_set_party
 kl_agent_soa_send
 kl_auto_close_switch
 kl_bl_approval_say
+kl_bl_correct_ask
 kl_bl_draft_mail_tick
 kl_bl_pass_mto
 kl_bl_save
 kl_bl_send
 kl_bl_send_for_approval
 kl_bl_sign_start
+kl_bl_undo
 kl_cert_draft
 kl_cert_issue
 kl_close_many

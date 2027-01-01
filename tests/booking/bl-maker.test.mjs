@@ -66,11 +66,11 @@ const k = klCargo({
   fleetTypes: { GLDU2315538: '20HD', CRSU1538527: '20HD', OOLU1613832: '20HD' },
   goods: 'ZAHRA BEIGE MULTIWARE BLOCK (ALL GRADE)7967/7928/7729', hsCodes: ['25151210'], freeDaysDest: 14, pod: 'NHAVA SHEVA',
 })
-eq(klBoxLines(k)[0], ['GLDU2315538 20HD', 'SEAL 0089257', 'WT 24290.000', 'PKG 1'], 'a container block as on BL 542')
+eq(klBoxLines(k)[0], ['GLDU2315538 20HD', 'SEAL 0089257', 'GROSS WT 24290.000', 'PKG 1'], 'a container block as on BL 542')
 const midL = klMiddleLines(k)
 eq(midL.slice(0, 8), ['3x20\' GP CONTAINER/S', 'SAID TO CONTAIN', 'SHIPPER`S LOAD STOW, WEIGH, SEAL AND COUNT', '',
   'ZAHRA BEIGE MULTIWARE BLOCK (ALL GRADE)7967/7928/7729', '', '', 'HS CODE- 25151210'], 'the middle column as on BL 542')
-eq(midL.slice(10).join(' '), '14 FREE DAYS TO DISCHARGE AT NHAVA SHEVA & THEREAFTER DEMURRAGE / DETENTION CHARGES AS PER TARIFF /PER DAY/ PER TANK INCLUDING DAY OF VESSEL ARRIVAL CARRIER OR ITS AGENT IS NOT RESPONSIBLE FOR ACCIDENTAL LOSS/DAMAGE/THEFT OR NON DELIVERY OF CARGO', 'both clauses, word for word as on BL 542')
+eq(midL.slice(10).join(' '), '14 FREE DAYS TO DISCHARGE AT NHAVA SHEVA & THEREAFTER DEMURRAGE / DETENTION CHARGES AS PER TARIFF /PER DAY/ PER CONTAINER INCLUDING DAY OF VESSEL ARRIVAL CARRIER OR ITS AGENT IS NOT RESPONSIBLE FOR ACCIDENTAL LOSS/DAMAGE/THEFT OR NON DELIVERY OF CARGO', 'both clauses, word for word as on BL 542')
 eq(midL.every((l) => textWidth(l) <= KL_WRAP.goods), true, 'no line of the middle column runs into the weight column')
 const rkd = partyBlock('RKD CREATION', 'Old S. No. 1180/2/2/2/2, S. No. 5035, Street-NH 848A, Naroli, Dadra and Nagar Haveli and Daman and Diu, India. PIN-Code: 396235 GST No-26ABJFR4419A1ZF')
 eq(rkd.split('\n')[0], 'RKD CREATION', 'the consignee name first')

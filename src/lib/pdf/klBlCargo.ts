@@ -148,6 +148,8 @@ export function klCargo(input: KlCargoInput): KlBlCargo {
   }
   const header = [...counts.entries()].map(([k, n]) => n + 'x' + k + ' CONTAINER/S')
   const clauses: string[] = []
+  // a tank container is charged per tank, a dry box or a reefer per container
+  const unit = rows.length && rows.every((c) => /\bTK|TANK|^T\d/.test(sizeAndType(c.containerType || input.bookingType).type)) ? 'TANK' : 'CONTAINER'
   const days = num(input.freeDaysDest)
   const pod = (input.pod ?? '').trim().toUpperCase()
   const said = input.freeDaysMixed?.length ? input.freeDaysMixed.map((x) => x.d + ' FREE DAYS FOR ' + x.label.toUpperCase()).join(' AND ') : days + ' FREE DAYS'
@@ -155,7 +157,7 @@ export function klCargo(input: KlCargoInput): KlBlCargo {
     clauses.push(
       ...wrapText(
         said + ' TO DISCHARGE AT ' + pod +
-          ' & THEREAFTER DEMURRAGE / DETENTION CHARGES AS PER TARIFF /PER DAY/ PER TANK INCLUDING DAY OF VESSEL ARRIVAL',
+          ' & THEREAFTER DEMURRAGE / DETENTION CHARGES AS PER TARIFF /PER DAY/ PER ' + unit + ' INCLUDING DAY OF VESSEL ARRIVAL',
         KL_WRAP.goods,
       ),
     )
@@ -185,7 +187,7 @@ export function klMiddleLines(k: KlBlCargo): string[] {
 /** The left column: per container, number and type, seal, weight and packages, then a blank line. */
 export function klBoxLines(k: KlBlCargo): string[][] {
   return k.boxes.map((b) =>
-    [b.no + (b.sizeType ? ' ' + b.sizeType : ''), b.seal ? 'SEAL ' + b.seal : '', b.gross ? 'WT ' + b.gross : '', b.pkgs ? 'PKG ' + b.pkgs : ''].filter(Boolean),
+    [b.no + (b.sizeType ? ' ' + b.sizeType : ''), b.seal ? 'SEAL ' + b.seal : '', b.gross ? 'GROSS WT ' + b.gross : '', b.pkgs ? 'PKG ' + b.pkgs : ''].filter(Boolean),
   )
 }
 

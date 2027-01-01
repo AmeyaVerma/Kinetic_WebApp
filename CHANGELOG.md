@@ -14,6 +14,31 @@ Built in Kin/Rks Dev (`kr/147`). Kinetic NVOCC only.
 
 **Roll back:** revert the merge commit of `kr/147`, then `4075_undo.sql`.
 
+## 1 Jan 2027: Kinetic NVOCC: House BL corrections, USD 250
+
+Built in Kin/Rks Dev (`kr/146`). Kinetic NVOCC only.
+
+- **146** A House BL that the customer has confirmed, or that is issued, no longer changes. "Correct this BL" asks an Admin; approved, it opens again under the same number and USD 250 BL amendment charges have to be on an invoice, and paid, before it is issued again (an Admin can pass the payment with a reason, as before). The invoice offers the charge. A draft confirmed before its seals and weights are filled in is not locked yet.
+- An Admin can cancel a House BL, or take back a release made by mistake, with a reason. All 3 originals have to be back for a correction or a cancellation. Every correction is listed under History.
+- The shipped on board date and the date of issue are always the ETD at the port of loading; they are not typed on the BL any more.
+- Two House BLs with the same containers cannot both be issued, unless the container is shared by weight.
+- On the BL: GROSS WT instead of WT beside each container, and PER CONTAINER instead of PER TANK in the free days clause (tank containers keep PER TANK).
+
+**Live steps:** SQL 4074, then the website.
+
+**Roll back:** revert the merge commit of `kr/146`, then `4074_undo.sql`.
+
+## 1 Jan 2027: RKS and Kinetic: every paper in the invoice's look
+
+Built in Kin/Rks Dev (`kr/144`). RKS and Kinetic.
+
+- **144** Arrival notice, CRO, booking confirmation, onboard confirmation, Delivery Order, DO request, job order, off-loading letter, TDR, HBL draft, agent SOA, statements, ledger, agent settlement and local charges are printed in the invoice's look: logo left, title right, boxes with plain lines, a blue table head. The figures and the terms stay as they were. Kinetic's papers use the invoice's font.
+- Column headings come again on every page of a long statement; the ports on an agent statement are no longer joined by an apostrophe; the TDR names the vessel once. BLs, their back page, invoices and freight certificates are not touched.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/144`.
+
 ## 31 Dec 2026: MD view: the arrival sheet on a customer's page
 
 Built in Kin/Rks Dev (`kr/143`). RKS and Kinetic.
