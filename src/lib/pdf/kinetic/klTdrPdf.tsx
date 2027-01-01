@@ -2,7 +2,7 @@ import { Document, Page, pdf } from '@react-pdf/renderer'
 import { supabase } from '../../supabaseClient'
 import { blCount, many, sailed, tdrTable, type TdrCall } from '../../../pages/kinetic/klTdr'
 import { loadInvoiceFonts, type Fonts } from '../templates/InvoiceDocument'
-import { Ctx, ddmmyyyy, HELV, KlFooter, KlGrid, KlLetterhead, KlSection, KlSignOff, KlTable, KlTitle, LayCtx, PAGE_STYLE, withHeadings, type KlCompany, type TableLayout } from './klKit'
+import { Ctx, ddmmyyyy, HELV, KlFooter, KlLetterhead, KlSection, KlSignOff, KlTable, KlTitle, LayCtx, PAGE_STYLE, withHeadings, type KlCompany, type TableLayout } from './klKit'
 
 /**
  * The TDR as a paper, in the style of our other NVOCC papers. The whole layout is in this one file: the owner sends a sample later.
@@ -16,8 +16,7 @@ function TdrPaper({ c, co, f, lay }: { c: TdrCall; co: KlCompany; f: Fonts; lay:
       <Ctx.Provider value={{ f, dn: 0 }}><LayCtx.Provider value={lay}>
         <Page size="A4" style={PAGE_STYLE(f, 0)}>
           <KlLetterhead co={co} />
-          <KlTitle title="TERMINAL DEPARTURE REPORT" sub={`${c.pol ?? ''} to ${c.pod ?? ''}`} refs={[['Vessel', c.vessel ?? ''], ['Voyage', c.voyage ?? ''], ['Sailed', day]]} />
-          <KlGrid cols={2} cells={[{ k: 'Vessel and voyage', v: no }, { k: 'Sailed on', v: day }, { k: 'Port of loading', v: c.pol ?? '' }, { k: 'Port of discharge', v: c.pod ?? '' }, { k: 'Agent at the port of discharge', v: c.agent ?? '', span: 2 }]} />
+          <KlTitle title="TERMINAL DEPARTURE REPORT" sub={`${c.pol ?? ''} to ${c.pod ?? ''}`} refs={[['Vessel and voyage', no], ['Sailed on', day], ['Port of loading', c.pol ?? ''], ['Port of discharge', c.pod ?? ''], ['Agent at discharge', c.agent ?? '']]} />
           <KlSection title="BLs and containers">
             <KlTable id="bls" cols={[{ label: 'No.', w: 0.06 }, { label: 'BL no.', w: rest / 2 }, { label: 'Booking', w: rest / 2 }, ...t.types.map((x) => ({ label: x, w: typeW, right: !words })), { label: 'Total', w: 0.1, right: true }]}
               rows={t.rows.map((r, i) => [String(i + 1), r.bl, r.ref, ...r.cells, String(r.total)])} total={[`Total: ${many(blCount(c), 'BL')}`, '', '', ...t.totals, String(t.boxes)]} />

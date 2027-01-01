@@ -2,6 +2,17 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 1 Jan 2027: RKS and Kinetic: every paper in the invoice's look
+
+Built in Kin/Rks Dev (`kr/144`). RKS and Kinetic.
+
+- **144** Arrival notice, CRO, booking confirmation, onboard confirmation, Delivery Order, DO request, job order, off-loading letter, TDR, HBL draft, agent SOA, statements, ledger, agent settlement and local charges are printed in the invoice's look: logo left, title right, boxes with plain lines, a blue table head. The figures and the terms stay as they were. Kinetic's papers use the invoice's font.
+- Column headings come again on every page of a long statement; the ports on an agent statement are no longer joined by an apostrophe; the TDR names the vessel once. BLs, their back page, invoices and freight certificates are not touched.
+
+**Live steps:** website only.
+
+**Roll back:** revert the merge commit of `kr/144`.
+
 ## 31 Dec 2026: MD view: the arrival sheet on a customer's page
 
 Built in Kin/Rks Dev (`kr/143`). RKS and Kinetic.
