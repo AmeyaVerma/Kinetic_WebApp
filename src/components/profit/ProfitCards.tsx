@@ -1,3 +1,4 @@
+import { useSeesProfit } from '../../lib/cfs/profitView'
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Download, FileText } from 'lucide-react'
@@ -10,7 +11,7 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { fp, isFx } from '../finance/section/fxFinance'
 import { cardLine, cardOf, figuresOf, fyWord, PERIODS, periodOf, purchaseOf, rupees, sheetOf, stepsOf, ymShort, type PBooking, type Period, type ProfitData, type ProfitFigures, type ProfitKey } from '../../lib/profitCards'
 import { fmtDay, plural, todayIso } from '../ops/format'
-import { AdminOnlyTag, useIsAdminView } from '../ui/AdminOnlyTag'
+import { AdminOnlyTag } from '../ui/AdminOnlyTag'
 import { MetricCard } from '../ui/MetricCard'
 import { Modal } from '../ui/Modal'
 import { toastError, toastOk } from '../ui/Toast'
@@ -26,8 +27,8 @@ const KEYS: ProfitKey[] = ['ocean', 'gross', 'net', 'pat']
 const DOT: Record<ProfitKey, string> = { ocean: 'var(--amt-sell, var(--accent))', gross: 'var(--accent)', net: 'var(--warning)', pat: 'var(--success)' }
 
 export function ProfitCards() {
-  const admin = useIsAdminView()
-  return admin && (isRksCompany() || isKineticCompany() || isFx()) ? <Cards fx={isFx()} /> : null
+  const sees = useSeesProfit()
+  return sees && (isRksCompany() || isKineticCompany() || isFx()) ? <Cards fx={isFx()} /> : null
 }
 
 function Cards({ fx }: { fx: boolean }) {
@@ -48,7 +49,7 @@ function Cards({ fx }: { fx: boolean }) {
   return (
     <section aria-label="Profit" data-testid="profit-cards" className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 className="flex items-center gap-2 text-[15px] font-semibold text-text">Profit <AdminOnlyTag /><span className="text-[12.5px] font-normal text-text-muted">{label}</span></h2>
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold text-text">Profit <AdminOnlyTag label={fx ? 'Only who may see profit' : undefined} /><span className="text-[12.5px] font-normal text-text-muted">{label}</span></h2>
         <Periods value={period} onPick={pick} />
       </div>
       {d === null ? <p className="ops-err" role="alert">The profit could not be read just now. Reload to try again.</p>

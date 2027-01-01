@@ -14,7 +14,7 @@ alter table storage.objects enable row level security; grant select, insert on s
 create function storage.foldername(n text) returns text[] language sql immutable as $$ select (string_to_array(n, '/'))[1:array_length(string_to_array(n, '/'), 1) - 1] $$;
 create table public.tenants (id uuid primary key default gen_random_uuid(), name text, ticks_on boolean, company_kind text, portal_code text);
 create table public.company_settings (tenant_id uuid, legal_name text, corporate_address text, gst_address text, state text, state_code text, invoice_series text);
-create table public.profiles (id uuid primary key, name text, email text, status text not null default 'Active');
+create table public.profiles (id uuid primary key, name text, email text, status text not null default 'Active', role text);
 create table public.memberships (user_id uuid, tenant_id uuid, role text, status text);
 create table public.access_catalogue (key text primary key, company text, page text, label text, kind text, requires text, sort int);
 create table public.access_legacy_rules (key text primary key, rks text, kin text);
