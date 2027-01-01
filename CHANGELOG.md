@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) RKS and Kinetic: who to call today
+## 1 Jan 2027: RKS and Kinetic: who to call today
 
 Built in Kin/Rks Dev (`kr/145`). RKS and Kinetic, My page and Sales. Admins only.
 
