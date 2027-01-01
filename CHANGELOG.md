@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Kinetic NVOCC: House BL corrections, USD 250
+## 1 Jan 2027: Kinetic NVOCC: House BL corrections, USD 250
 
 Built in Kin/Rks Dev (`kr/146`). Kinetic NVOCC only.
 
