@@ -94,9 +94,13 @@ function Outcome({ w, sales, close, done }: { w: Who; sales: MyList[]; close: ()
   const [kind, setKind] = useState<Kind | 'Later'>('Call'), [body, setBody] = useState(''), [next, setNext] = useState(''), [list, setList] = useState(() => (sales.find((l) => l.name === OURS) ?? null)?.id ?? 'new'), [bad, setBad] = useState('')
   const added = useRef('') // a second press after a failed save does not add the customer twice
   const soon: [string, number][] = [['In a week', 7], ['In a month', 30], ['In 3 months', 90]]
-  const save = async () => {
+  // checked before the save begins, so the button shows no tick for something that was not saved
+  const press = () => {
     if (kind === 'Later' && !next) { setBad('Choose the day to call.'); return }
     if (next && next <= today()) { setBad('The next call has to be after today.'); return }
+    return save()
+  }
+  const save = async () => {
     let id = w.customer?.id ?? added.current
     if (!id) {
       let to = list
@@ -111,7 +115,7 @@ function Outcome({ w, sales, close, done }: { w: Who; sales: MyList[]; close: ()
     await done()
   }
   return (
-    <Modal open onClose={close} title={w.name} footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button onClick={save}>Save</Button></>}>
+    <Modal open onClose={close} title={w.name} footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button onClick={press}>Save</Button></>}>
       <div className="flex flex-wrap gap-2" role="group" aria-label="What happened">{MARK.map(([k, word, Icon]) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => { setKind(k); setBad('') }} className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 text-fs-table font-semibold ${kind === k ? 'border-accent bg-accent text-accent-ink' : 'border-border bg-surface text-text hover:border-accent'}`}>{k !== 'Later' && <Icon size={14} aria-hidden="true" />}{word}</button>)}</div>
       <label className="mt-4 block text-fs-table font-medium text-text">Remark<textarea value={body} onChange={(e) => { setBody(e.target.value); setBad('') }} rows={3} maxLength={4000} placeholder={kind === 'Call' ? 'What did they say?' : ''} className="mt-1 w-full rounded-btn border border-line bg-surface px-3.5 py-2.5 text-sm text-text" /></label>
       <div className="mt-4 flex flex-wrap items-end gap-2">
