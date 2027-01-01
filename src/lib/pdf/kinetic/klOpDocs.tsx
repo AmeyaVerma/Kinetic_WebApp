@@ -1,6 +1,6 @@
 import { Document, Page, Text, View, pdf, type DocumentProps } from '@react-pdf/renderer'
 import type { ReactElement, ReactNode } from 'react'
-import type { Fonts } from '../templates/InvoiceDocument'
+import { loadInvoiceFonts, type Fonts } from '../templates/InvoiceDocument'
 import { croNoWithVersion, type DocParty, type OpDocSnapshot } from '../opDocSnapshot'
 import { packageLine } from '../../packageTypes'
 import { fmtWeightTotal } from '../format'
@@ -10,13 +10,13 @@ import { fewestPagesOf } from '../pageFit'
 import { FitText } from '../components/FitText'
 import {
   CW, Ctx, HELV, K, KlFooter, KlGrid, KlLetterhead, KlList, KlNote, KlSection, KlSignOff, KlTable, KlTitle, KlWatermark, LayCtx, PAGE_STYLE,
-  PartyLines, cellInner, ddmmyyyy, useKl, withHeadings, type Cell, type Dn, type KlCompany, type TableLayout,
+  PartyLines, cellInner, ddmmyyyy, useKl, withHeadings, type Dn, type KlCompany, type TableLayout,
 } from './klKit'
 
 /**
- * The Kinetic Line operational documents in the revised format (17 Dec 2026): Container Release Order, Onboard
+ * The Kinetic Line operational documents, on the invoice's format since 31 Dec 2026: Container Release Order, Onboard
  * confirmation, Cargo Arrival Notice, Delivery Order and Off-loading letter. Same content as Kinetic's blank formats,
- * laid out like the RKS documents. Every value comes from the snapshot (the booking and the masters it points at);
+ * laid out like the invoice. Every value comes from the snapshot (the booking and the masters it points at);
  * a document never holds its own copy of a value.
  *
  * Short content fits on one page. Long content (40 or more containers, long names and addresses) runs onto more pages
@@ -36,7 +36,7 @@ export function klCompanyOf(s: OpDocSnapshot): KlCompany {
 const partyLines = (p: DocParty) => [p.address, p.gstin && `GSTIN ${p.gstin}`, p.iec && `IEC ${p.iec}`, p.trn && `TRN ${p.trn}`, [p.contactName, p.phone, p.email].filter(Boolean).join(' · ')]
 const footLeft = (s: OpDocSnapshot) => (s.company.gstAddress ? `GST address: ${s.company.gstAddress}` : s.company.legalName)
 
-function Shell({ s, f, dn, lay, watermark, title, sub, refs, children }: { s: OpDocSnapshot; f: Fonts; dn: Dn; lay?: TableLayout; watermark?: string | null; title: string; sub: string; refs: [string, string][]; children: ReactNode }) {
+function Shell({ s, f, dn, lay, watermark, title, sub, refs, party, children }: { s: OpDocSnapshot; f: Fonts; dn: Dn; lay?: TableLayout; watermark?: string | null; title: string; sub: string; refs: [string, string][]; party?: { label: string; node: ReactNode }; children: ReactNode }) {
   const co = klCompanyOf(s)
   return (
     <Document title={`${s.bookingRef} ${title.charAt(0)}${title.slice(1).toLowerCase()}`} author={co.legalName}>
@@ -45,7 +45,7 @@ function Shell({ s, f, dn, lay, watermark, title, sub, refs, children }: { s: Op
           <Page size="A4" style={PAGE_STYLE(f, dn)}>
             {watermark ? <KlWatermark word={watermark} f={f} /> : null}
             <KlLetterhead co={co} />
-            <KlTitle title={title} sub={sub} refs={refs} />
+            <KlTitle title={title} sub={sub} refs={refs} party={party} />
             {children}
             <KlFooter left={footLeft(s)} docNo={refs[0]?.[1] || s.bookingRef} />
           </Page>
@@ -102,14 +102,11 @@ export function KlCroDocument({ snapshot: s, f = HELV, dn = 0, lay, watermark }:
   const group = s.equipmentGroup.replace(/^(\d+)X(?=\d)/i, '$1 x ')
   const depotLines = [s.depotAddress.replace(/\n/g, ', '), s.depotAttn && `Attn: ${s.depotAttn}`, [s.depotPhone, s.depotEmail].filter(Boolean).join(' · ')]
   return (
-    <Shell s={s} f={f} dn={dn} lay={lay} watermark={watermark} title={KL_CRO.title} sub={KL_CRO.sub}
+    <Shell s={s} f={f} dn={dn} lay={lay} watermark={watermark} title={KL_CRO.title} sub={KL_CRO.sub} party={{ label: 'To (empty depot)', node: <PartyLines name={s.depotName} lines={depotLines} bw={cellInner(2)} /> }}
       refs={[...(s.croNo ? [['CRO no.', croNoWithVersion(s.croNo, s.croVersion)] as [string, string]] : []), ['Booking no.', s.bookingRef], ['Equipment', group], ['Date', ddmmyyyy(s.date)], ['Valid till', ddmmyyyy(s.validTill)]]}>
       <KlSection title="Release">
-        <KlGrid cols={2} cells={[
-          { k: 'To (empty depot)', node: <PartyLines name={s.depotName} lines={depotLines} bw={cellInner(2)} /> },
-          { k: 'Release to shipper', node: <PartyLines name={s.shipper.name} lines={[...partyLines(s.shipper), s.releasedTo && `Transporter: ${s.releasedTo}`]} bw={cellInner(2)} /> },
-        ]} />
-        <Para top={4}>{KL_CRO.deliver(s.shipper.name, group, s.pod, s.commodity)}</Para>
+        <KlGrid cols={2} cells={[{ k: 'Release to shipper', node: <PartyLines name={s.shipper.name} lines={[...partyLines(s.shipper), s.releasedTo && `Transporter: ${s.releasedTo}`]} bw={cellInner(1)} /> }]} />
+        <Para top={5}>{KL_CRO.deliver(s.shipper.name, group, s.pod, s.commodity)}</Para>
       </KlSection>
       <KlSection title="Vessel and routing">
         <KlGrid cols={4} cells={[
@@ -180,14 +177,8 @@ export function KlOnboardDocument({ snapshot: s, f = HELV, dn = 0, lay, watermar
 
 export function KlCanDocument({ snapshot: s, f = HELV, dn = 0, lay, watermark }: OpDocProps) {
   return (
-    <Shell s={s} f={f} dn={dn} lay={lay} watermark={watermark} title={KL_CAN.title} sub={KL_CAN.sub}
+    <Shell s={s} f={f} dn={dn} lay={lay} watermark={watermark} title={KL_CAN.title} sub={KL_CAN.sub} party={{ label: 'Consignee', node: <PartyLines name={s.consignee.name} lines={partyLines(s.consignee)} bw={cellInner(2)} /> }}
       refs={[['Booking no.', s.bookingRef], ['Date', ddmmyyyy(s.date)], ['B/L no.', s.hblNo], ['ETA', ddmmyyyy(s.eta)]]}>
-      <KlSection title="Parties">
-        <KlGrid cols={2} cells={[
-          { k: 'Consignee', node: <PartyLines name={s.consignee.name} lines={partyLines(s.consignee)} bw={cellInner(2)} /> },
-          { k: 'Shipper', node: <PartyLines name={s.shipper.name} lines={[s.shipper.address]} bw={cellInner(2)} /> },
-        ]} />
-      </KlSection>
       <KlSection title="Arrival">
         <KlGrid cols={4} cells={[
           { k: 'ETA at port of discharge', v: ddmmyyyy(s.eta), hl: true, big: true }, { k: 'Vessel / voyage', v: join(s.vessel, s.voyage) }, { k: 'IGM no. / date', v: join(s.igmNo, ddmmyyyy(s.igmDate)) }, { k: 'Item no.', v: s.itemNumber },
@@ -198,7 +189,7 @@ export function KlCanDocument({ snapshot: s, f = HELV, dn = 0, lay, watermark }:
         <KlGrid cols={4} cells={[
           { k: 'Port of loading / ETD', v: join(s.pol, ddmmyyyy(s.etd)) }, { k: 'Port of discharge', v: s.pod }, { k: 'Shipment type', v: s.shipmentType }, { k: 'Shipment terms', v: s.shipmentTerms },
           { k: 'Containers', v: s.containers.length ? String(s.containers.length) : '' }, { k: 'Packages', v: packageLine(s.packages, s.packageType) }, { k: 'Net wt (kg)', v: s.netWeightKgs }, { k: 'Gross wt (kg)', v: s.grossWeightKgs },
-          { k: 'Product description', v: s.commodity, span: 4 },
+          { k: 'Product', v: s.commodity, span: 4 }, { k: 'Shipper', v: [s.shipper.name, s.shipper.address.replace(/\s*\n\s*/g, ', ')].filter(Boolean).join(', '), span: 4 },
         ]} />
       </KlSection>
       <KlSection title="Containers">
@@ -219,19 +210,18 @@ export function KlCanDocument({ snapshot: s, f = HELV, dn = 0, lay, watermark }:
 export function KlDeliveryOrderDocument({ snapshot: s, f = HELV, dn = 0, lay, watermark }: OpDocProps) {
   const rows = s.containers
   return (
-    <Shell s={s} f={f} dn={dn} lay={lay} watermark={watermark} title={KL_DO.title} sub={KL_DO.sub}
+    <Shell s={s} f={f} dn={dn} lay={lay} watermark={watermark} title={KL_DO.title} sub={KL_DO.sub} party={{ label: 'Consignee', node: <PartyLines name={s.consignee.name} lines={[s.consignee.address, s.consignee.gstin && `GSTIN ${s.consignee.gstin}`, s.consignee.iec && `IEC ${s.consignee.iec}`]} bw={cellInner(2)} /> }}
       refs={[['DO no.', s.doNumber], ['Date', ddmmyyyy(s.date)], ['Booking no.', s.bookingRef], ['Valid up to', ddmmyyyy(s.validUpto)]]}>
-      <KlSection title="To">
+      <KlSection title="Delivery">
         <KlGrid cols={2} cells={[
           { k: 'To', v: s.doTo },
           { k: 'CHA', v: s.chaName },
-          { k: 'Consignee', node: <PartyLines name={s.consignee.name} lines={[s.consignee.address, s.consignee.gstin && `GSTIN ${s.consignee.gstin}`, s.consignee.iec && `IEC ${s.consignee.iec}`]} bw={cellInner(1)} />, span: 2 },
         ]} />
         <Para top={4}>{KL_DO.deliver(s.chaName, s.consignee.name)}</Para>
       </KlSection>
       <KlSection title="Arrival">
         <KlGrid cols={4} cells={[
-          { k: 'Vessel / voyage', v: join(s.vessel, s.voyage), span: 2 }, { k: 'Arrival date', v: ddmmyyyy(s.arrivalDate) }, { k: 'Valid up to', v: ddmmyyyy(s.validUpto), hl: true, big: true },
+          { k: 'Vessel / voyage', v: join(s.vessel, s.voyage), span: 2 }, { k: 'Arrival date', v: ddmmyyyy(s.arrivalDate) }, { k: 'Valid up to', v: ddmmyyyy(s.validUpto), big: true },
           { k: 'IGM no. / date', v: join(s.igmNo, ddmmyyyy(s.igmDate)) }, { k: 'Item no.', v: s.itemNumber }, { k: 'Port of loading', v: s.pol }, { k: 'Port of discharge', v: s.pod },
           { k: 'Final destination', v: s.finalDestination }, { k: 'Destuffing type', v: s.destuffingType }, { k: 'Place of survey', v: s.placeOfSurvey }, { k: 'Shipment type', v: s.shipmentType },
         ]} />
@@ -266,14 +256,12 @@ export function KlDeliveryOrderDocument({ snapshot: s, f = HELV, dn = 0, lay, wa
 
 export function KlOffLoadingDocument({ snapshot: s, f = HELV, dn = 0, lay, watermark }: OpDocProps) {
   const rows = s.containers
-  const to: Cell = { k: 'To (empty depot)', node: <PartyLines name={s.depotName} lines={[s.depotAddress.replace(/\n/g, ', '), s.depotAttn && `Attn: ${s.depotAttn}`]} bw={cellInner(2)} /> }
   return (
-    <Shell s={s} f={f} dn={dn} lay={lay} watermark={watermark} title={KL_OFFLOADING.title} sub={KL_OFFLOADING.sub}
+    <Shell s={s} f={f} dn={dn} lay={lay} watermark={watermark} title={KL_OFFLOADING.title} sub={KL_OFFLOADING.sub} party={{ label: 'To (empty depot)', node: <PartyLines name={s.depotName} lines={[s.depotAddress.replace(/\n/g, ', '), s.depotAttn && `Attn: ${s.depotAttn}`]} bw={cellInner(2)} /> }}
       refs={[['Job no.', s.bookingRef], ['Date', ddmmyyyy(s.date)], ['D/O type', s.doType], ['Containers', rows.length ? String(rows.length) : '']]}>
-      <KlSection title="Depot and shipment">
+      <KlSection title="Shipment">
         <KlGrid cols={4} cells={[
-          { ...to, span: 2 }, { k: 'Principal', v: s.principal, span: 2 },
-          { k: 'MBL no.', v: s.mblNo }, { k: 'HBL no.', v: s.hblNo }, { k: 'CHA', v: s.chaName }, { k: 'Consignee', v: s.consignee.name },
+          { k: 'Principal', v: s.principal }, { k: 'MBL no.', v: s.mblNo }, { k: 'HBL no.', v: s.hblNo }, { k: 'CHA', v: s.chaName }, { k: 'Consignee', v: s.consignee.name },
           { k: 'Product', v: s.commodity, span: 4 },
         ]} />
         <Para top={4}>{KL_OFFLOADING.accept}</Para>
@@ -309,7 +297,8 @@ export function klOpDocElement(s: OpDocSnapshot, f: Fonts = HELV, dn: Dn = 0, la
  * The PDF of an operational document on the fewest pages: the normal spacing first, then the tighter one, each laid
  * out with the table head repeated on every page; the tighter one is kept only when it takes fewer pages.
  */
-export async function klOpDocBlob(s: OpDocSnapshot, f: Fonts = HELV, watermark?: string | null): Promise<Blob> {
+export async function klOpDocBlob(s: OpDocSnapshot, fonts?: Fonts, watermark?: string | null): Promise<Blob> {
+  const f = fonts ?? (await loadInvoiceFonts().catch(() => HELV))
   const render = (dn: Dn) => () => withHeadings((lay) => pdf(klOpDocElement(s, f, dn, lay, watermark)).toBlob())
   return (await fewestPagesOf([render(0), render(1)])).blob
 }

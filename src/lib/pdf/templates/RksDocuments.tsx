@@ -1,10 +1,11 @@
 import { Document, Page, Text, View } from '@react-pdf/renderer'
-import type { Fonts } from './InvoiceDocument'
-import { C, CW, Footer, Grid, LH, Letterhead, PAGE_PAD, Section, Table, TitleRow, cellW, note, px, sz, weightOf, type CompanyBlock, type TableLayout } from './docKit'
+import { forCompany, type Fonts } from './InvoiceDocument'
+import { C, CW, Footer, Grid, Letterhead, PAGE_PAD, Section, Table, TitleRow, note, weightOf, type CompanyBlock, type TableLayout } from './docKit'
 import { FitText } from '../components/FitText'
+import { BoxLabel, HALF_GAP, boxStyle, halfInner } from './paperLook'
 
 /**
- * The Cargo Arrival Notice, built to the format approved by Siddharth on 28 Nov 2026 (docs/rks/documents/CAN_v2.pdf); the Freight Certificate
+ * The Cargo Arrival Notice: the wording approved on 28 Nov 2026 (docs/rks/documents/CAN_v2.pdf) on the invoice's format (31 Dec 2026); the Freight Certificate
  * stands in FreightCertDocument.tsx, on the invoice's format. The only difference from the approval copies is that the
  * "FORMAT SAMPLE DATA" watermark is not printed. Neither document is signed (they say so). Every value comes from the payload.
  */
@@ -49,23 +50,35 @@ export interface FcPayload extends DocCommon {
 const firmOf = (c: CompanyBlock) => (/\bRKS\b/i.test(c.legalName) || !c.legalName ? { name: 'RKS Global Logistics Private Limited', short: 'RKS', job: 'RKS job no.' } : { name: c.legalName, short: c.legalName, job: 'Job no.' })
 const dash = (v: string | undefined | null) => (v && v.trim() ? v : '—')
 
-function PartyCell({ label, name, lines, w }: { label: string; name: string; lines: string[]; w: ReturnType<typeof weightOf> }) {
-  const bw = cellW(2)
+/** A party's name and its lines, inside its own box. */
+function PartyText({ name, lines, w }: { name: string; lines: string[]; w: ReturnType<typeof weightOf> }) {
+  const st = { fontSize: 8.6, lineHeight: 1.21 }
+  return <>
+    <FitText bw={halfInner(CW)} style={{ ...w(700), ...st }}>{dash(name)}</FitText>
+    {lines.filter((l) => l?.trim()).map((l, i) => <FitText key={i} bw={halfInner(CW)} style={{ ...w(400), ...st, marginTop: 1.6 }}>{l}</FitText>)}
+  </>
+}
+/** Small terms or points in grey, as at the foot of the invoice. */
+function Points({ items, w, bw, numbered }: { items: string[]; w: ReturnType<typeof weightOf>; bw: number; numbered?: boolean }) {
+  return <>{items.map((t, i) => (
+    <View key={i} wrap={false} style={{ flexDirection: 'row', marginBottom: 1.4 }}>
+      <Text style={{ width: 9, ...note(w) }}>{numbered ? `${i + 1}.` : '•'}</Text>
+      <FitText bw={bw - 9} style={{ flex: 1, ...note(w) }}>{t}</FitText>
+    </View>
+  ))}</>
+}
+/** "For <company>" at the right, with who issued the paper at the left. */
+function SignOff({ left, say, legal, w }: { left: (string | null)[]; say: string; legal: string; w: ReturnType<typeof weightOf> }) {
   return (
-    <>
-      <Text style={{ ...w(400), fontSize: sz(6.8), color: C.muted, textTransform: 'uppercase', letterSpacing: 0.3 }}>{label}</Text>
-      <FitText bw={bw} style={{ ...w(700), fontSize: sz(8.6) }}>{dash(name)}</FitText>
-      {lines.filter(Boolean).map((l, i) => <FitText key={i} bw={bw} style={{ ...w(400), fontSize: sz(8.6) }}>{l}</FitText>)}
-    </>
+    <View wrap={false} style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}>
+      <View style={{ width: 290 }}>{left.filter((x): x is string => !!x).map((x) => <FitText key={x} bw={290} style={note(w)}>{x}</FitText>)}</View>
+      <View style={{ width: 220, alignItems: 'flex-end' }}>
+        <FitText bw={220} style={{ ...w(700), fontSize: 8.6, lineHeight: 1.21, textAlign: 'right' }}>{forCompany(legal)}</FitText>
+        <Text style={{ ...note(w), textAlign: 'right', marginTop: 1.6 }}>{say}</Text>
+      </View>
+    </View>
   )
 }
-
-/** Width of one of the two side-by-side blocks under the CAN's table, and of the text in its bordered payment box. */
-const HALF = (CW - px(10)) / 2
-const PAY_W = HALF - px(16) - 1.5
-/** The contact or issued-by line at the foot, beside the company's sign-off on the right. */
-const FOOT_W = CW - 215
-const FOOT_STYLE = { flex: 1, paddingRight: px(10) }
 
 export function CanDocument({ p, f, logo, lay }: { p: CanPayload; f: Fonts; logo: string | null; lay?: TableLayout }) {
   const w = weightOf(f)
@@ -82,100 +95,71 @@ export function CanDocument({ p, f, logo, lay }: { p: CanPayload; f: Fonts; logo
     'KYC (IEC, GSTIN, PAN) if this is your first shipment with us',
     'Proof of payment of all applicable charges',
   ]
+  const inner = halfInner(CW), pay = c.bankName.split(' ').map((x) => (x.toUpperCase() === 'BANK' ? 'Bank' : x)).join(' ')
   return (
     <Document title={`Cargo Arrival Notice ${p.number}`} author={c.legalName}>
-      <Page size="A4" style={{ ...PAGE_PAD, ...w(400), fontSize: sz(8.6), color: C.ink, lineHeight: LH }}>
+      <Page size="A4" style={{ ...PAGE_PAD, ...w(400), fontSize: 8.6, color: C.ink, lineHeight: 1.21 }}>
         <Letterhead c={c} logo={logo} w={w} />
-        <TitleRow w={w} title="CARGO ARRIVAL NOTICE" sub="Advance notice of arrival of your consignment at the port of discharge"
-          refs={[['CAN no.', p.number], ['Date of issue', p.issue_date], [firmOf(c).job, p.job_no], ['Revision', p.revision_label]]} />
-
-        <Section title="Parties" w={w} top={4}>
-          <Grid w={w} cols={2} cells={[
-            { k: 'Consignee', node: <PartyCell label="" name={p.consignee_name} lines={[p.consignee_address, p.consignee_ids]} w={w} /> },
-            { k: 'Notify party', v: dash(p.notify), party: true },
-            { k: 'Shipper', v: dash(p.shipper), party: true },
-            { k: 'Customs broker (CHA)', v: dash(p.cha), party: true },
-          ]} />
-        </Section>
+        <TitleRow w={w} title="CARGO ARRIVAL NOTICE" sub={p.revision_label} party={{ label: 'Consignee', node: <PartyText w={w} name={p.consignee_name} lines={[p.consignee_address, p.consignee_ids]} /> }}
+          refs={[['CAN no.', p.number], ['Date of issue', p.issue_date], [firmOf(c).job, p.job_no], ['HBL no.', dash(p.hbl_no)], ['HBL freight terms', dash(p.hbl_terms)]]} />
 
         <Section title="Arrival" w={w}>
-          <Grid w={w} cols={4} cells={[
-            { k: 'ETA at port of discharge', v: p.eta_pod, hl: true, big: true },
+          <Grid w={w} cols={2} cells={[
+            { k: 'ETA at port of discharge', v: p.eta_pod, big: true },
             { k: 'Vessel / voyage', v: dash(p.vessel_voyage) },
+            { k: 'Free days (detention)', v: dash(p.free_days), hl: true },
             { k: 'IGM no. / date', v: dash(p.igm) },
+            { k: p.free_time_est ? 'Free time ends (est.)' : 'Free time ends', v: dash(p.free_time_ends), hl: true },
             { k: 'IGM item no.', v: dash(p.igm_item) },
-            { k: 'Free days (detention)', v: dash(p.free_days) },
-            { k: p.free_time_est ? 'Free time ends (est.)' : 'Free time ends', v: dash(p.free_time_ends) },
             { k: 'CFS / terminal', v: dash(p.cfs) },
             { k: 'Empty return yard', v: dash(p.empty_yard) },
           ]} />
         </Section>
 
-        <Section title="Routing and documents" w={w}>
-          <Grid w={w} cols={4} cells={[
+        <Section title="Shipment" w={w}>
+          <Grid w={w} cols={2} cells={[
             { k: 'Port of loading', v: dash(p.pol) },
-            { k: 'ETD port of loading', v: dash(p.etd_pol) },
             { k: 'Port of discharge', v: dash(p.pod) },
+            { k: 'ETD port of loading', v: dash(p.etd_pol) },
             { k: 'Place of delivery', v: dash(p.place_of_delivery) },
-            { k: 'HBL no.', v: dash(p.hbl_no) },
             { k: 'MBL no. / shipping line', v: dash(p.mbl_line) },
             { k: 'Shipment type / terms', v: dash(p.shipment_type) },
-            { k: 'HBL freight terms', v: dash(p.hbl_terms) },
+            { k: 'Shipper', v: dash(p.shipper) },
+            { k: 'Notify party', v: dash(p.notify) },
+            { k: 'Customs broker (CHA)', v: dash(p.cha) },
           ]} />
         </Section>
 
-        <Section title="Cargo and containers" w={w}>
+        <View style={{ marginTop: 7.8 }}>
           <Table w={w} lay={lay}
             cols={[
-              { label: 'Container no.', w: '16%' }, { label: 'Size / type', w: '11%' }, { label: 'Seal no.', w: '9%' }, { label: 'Description of goods', w: '24%' },
-              { label: 'Packages', w: '12%', right: true }, { label: 'Gross wt (kg)', w: '14%', right: true }, { label: 'Net wt (kg)', w: '14%', right: true },
+              { label: 'Container no.', w: '16%' }, { label: 'Size / type', w: '11%' }, { label: 'Seal no.', w: '10%' }, { label: 'Description of goods', w: '25%' },
+              { label: 'Packages', w: '12%', right: true }, { label: 'Gross wt (kg)', w: '13%', right: true }, { label: 'Net wt (kg)', w: '13%', right: true },
             ]}
             rows={p.containers.map((k) => [k.no, k.size, dash(k.seal), k.description, k.packages, k.gross, k.net])}
             total={[p.totals.count, '', '', '', p.totals.packages, p.totals.gross, p.totals.net]} />
-        </Section>
+        </View>
 
-        <View wrap={false} style={{ flexDirection: 'row', marginTop: px(6) }}>
-          <View style={{ flex: 1, marginRight: px(10) }}>
-            <Text style={{ ...w(700), fontSize: sz(8), textTransform: 'uppercase', letterSpacing: 0.6, color: C.navy, borderLeftWidth: px(3), borderLeftColor: C.orange, borderLeftStyle: 'solid', paddingLeft: px(6), marginBottom: px(3) }}>To collect the Delivery Order, bring</Text>
-            {bring.map((t, i) => (
-              <View key={i} style={{ flexDirection: 'row', marginBottom: 1.1, paddingLeft: px(4) }}>
-                <Text style={{ width: px(14) }}>•</Text>
-                <Text style={{ flex: 1 }}>{t}</Text>
+        <View wrap={false} style={{ flexDirection: 'row', marginTop: 8.3 }}>
+          <View style={{ ...boxStyle(), width: (CW - HALF_GAP) / 2 }}>
+            <BoxLabel w={w}>TO COLLECT THE DELIVERY ORDER, BRING</BoxLabel>
+            <Points w={w} bw={inner} items={bring} />
+          </View>
+          <View style={{ ...boxStyle(), width: (CW - HALF_GAP) / 2, marginLeft: HALF_GAP }}>
+            <BoxLabel w={w}>BANK DETAILS</BoxLabel>
+            {([['Beneficiary', c.legalName], ['Bank', pay], ['Account no.', c.bankAccount], ['IFSC / RTGS', c.bankIfsc]] as const).map(([k, v]) => (
+              <View key={k} style={{ flexDirection: 'row', marginBottom: 1.6 }}>
+                <Text style={{ width: 57.4, ...w(400), color: C.muted }}>{k}</Text>
+                <FitText bw={inner - 57.4} style={{ flex: 1, ...w(700), fontSize: 8.6 }}>{dash(v)}</FitText>
               </View>
             ))}
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={{ ...w(700), fontSize: sz(8), textTransform: 'uppercase', letterSpacing: 0.6, color: C.navy, borderLeftWidth: px(3), borderLeftColor: C.orange, borderLeftStyle: 'solid', paddingLeft: px(6), marginBottom: px(3) }}>Payment</Text>
-            <View style={{ borderWidth: 0.75, borderColor: C.line, borderStyle: 'solid', borderRadius: 3, paddingVertical: px(5), paddingHorizontal: px(8) }}>
-              <Text>NEFT / RTGS / IMPS, cheque or demand draft in favour of</Text>
-              <FitText bw={PAY_W} fs={sz(8.6)} style={w(700)}>{c.legalName}</FitText>
-              <FitText bw={PAY_W} fs={sz(8.6)}>{[c.bankName.split(' ').map((x) => (x.toUpperCase() === 'BANK' ? 'Bank' : x)).join(' '), c.bankAccount && `A/c ${c.bankAccount}`, c.bankIfsc && `IFSC ${c.bankIfsc}`].filter(Boolean).join(' · ')}</FitText>
-              <Text style={note(w)}>Quote the CAN no. or HBL no. as the payment reference.</Text>
-            </View>
+            <FitText bw={inner} style={{ ...note(w), marginTop: 1.4 }}>NEFT, RTGS, IMPS, cheque or demand draft. Quote the CAN no. or HBL no. as the payment reference.</FitText>
           </View>
         </View>
 
-        <Section title="Terms" w={w}>
-          {terms.map((t, i) => (
-            <View key={i} style={{ flexDirection: 'row', marginBottom: 1.1, paddingLeft: px(4) }}>
-              <Text style={{ width: px(14) }}>{i + 1}.</Text>
-              <Text style={{ flex: 1 }}>{t}</Text>
-            </View>
-          ))}
-        </Section>
-
-        <View wrap={false} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: px(12) }}>
-          <View style={FOOT_STYLE}>
-            <FitText bw={FOOT_W} fs={sz(8.6)}>Imports desk: <Text style={w(700)}>{c.tel}</Text> · <Text style={w(700)}>{c.email}</Text></FitText>
-            <FitText bw={FOOT_W} style={note(w)}>Issued by: {p.issued_by} · {p.issued_at}</FitText>
-          </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Text style={w(700)}>For {firmOf(c).name}</Text>
-            <Text style={note(w)}>Computer-generated notice. No signature required.</Text>
-          </View>
-        </View>
-
-        <Footer w={w} left={`Registered office: ${c.registeredOffice}`} right={p.number} />
+        <Section title="Terms" w={w}><Points w={w} bw={CW} items={terms} numbered /></Section>
+        <SignOff w={w} legal={firmOf(c).name} say="Computer-generated notice. No signature required." left={[`Imports desk: ${[c.tel, c.email].filter(Boolean).join('  ·  ')}`, `Issued by ${p.issued_by}, ${p.issued_at}`]} />
+        <Footer w={w} left={c.registeredOffice ? `Registered office: ${c.registeredOffice}` : c.legalName} right={p.number} />
       </Page>
     </Document>
   )
@@ -191,21 +175,18 @@ export function GenericDocument({ spec, f, logo }: { spec: import('../../docSpec
   const number = spec.refs[0]?.[1] ?? ''
   return (
     <Document title={`${spec.title} ${number}`} author={c.legalName}>
-      <Page size="A4" style={{ ...PAGE_PAD, ...w(400), fontSize: sz(9), color: C.ink, lineHeight: LH }}>
+      <Page size="A4" style={{ ...PAGE_PAD, ...w(400), fontSize: 8.6, color: C.ink, lineHeight: 1.21 }}>
         <Letterhead c={c} logo={logo} w={w} />
-        <TitleRow w={w} title={spec.title} sub={spec.subtitle} refs={spec.refs} />
+        <TitleRow w={w} title={spec.title} sub={spec.subtitle} label="DOCUMENT" refs={spec.refs} />
         {spec.sections.map((sec, i) => (
-          <Section key={i} title={`${i + 1}. ${sec.title}`} w={w} top={11}>
-            {sec.rows && <Grid w={w} cols={2} cells={sec.rows.map(([k, v]) => ({ k: k || ' ', v: v || '—' }))} />}
+          <Section key={i} title={sec.title} w={w}>
+            {sec.rows && <Grid w={w} cols={2} cells={sec.rows.map(([k, v]) => ({ k: k || ' ', v: v || '—', span: !k || v.length > 60 ? 2 : 1 }))} />}
             {sec.table && (
-              <Table w={w} cols={sec.table.cols.map((label, ci) => ({ label, w: `${100 / sec.table!.cols.length}%`, right: ci === sec.table!.cols.length - 1 && /amount|kg|qty/i.test(label) }))} rows={sec.table.rows} />
+              <Table w={w} cols={sec.table.cols.map((label, ci) => ({ label, w: label === '#' ? '6%' : `${(sec.table!.cols.includes('#') ? 94 : 100) / (sec.table!.cols.length - (sec.table!.cols.includes('#') ? 1 : 0))}%`, right: ci === sec.table!.cols.length - 1 && /amount|kg|qty/i.test(label) }))} rows={sec.table.rows} />
             )}
           </Section>
         ))}
-        <View wrap={false} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: px(18) }}>
-          <View style={FOOT_STYLE}><FitText bw={FOOT_W} fs={sz(9)} style={w(700)}>For {c.legalName}</FitText></View>
-          <Text style={note(w)}>Computer-generated document. No signature required.</Text>
-        </View>
+        <SignOff w={w} legal={c.legalName} say="Computer-generated document. No signature required." left={[]} />
         <Footer w={w} left={`Registered office: ${c.registeredOffice}`} right={number} />
       </Page>
     </Document>
