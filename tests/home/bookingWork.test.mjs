@@ -6,7 +6,7 @@ import { pdfText } from '../../src/lib/dsrDownload.ts'
 import { netOverGross } from '../../src/lib/weights.ts'
 import { isMoneyColumn } from '../../src/lib/exportRules.ts'
 import { otherCompanyOf } from '../../src/lib/otherCompanyRef.ts'
-import { moveWords, sourceProblem } from '../../src/lib/sailingDates.ts'
+import { moveWords } from '../../src/lib/sailingDates.ts'
 import { findsBooking } from '../../src/lib/simpleBookings.ts'
 
 // F64
@@ -17,7 +17,6 @@ assert.equal(netOverGross(null, 100), null)
 
 // F171
 assert.equal(moveWords(3), '3 days later'); assert.equal(moveWords(-1), '1 day earlier'); assert.equal(moveWords(0), '')
-assert.match(sourceProblem('', ''), /Choose/); assert.match(sourceProblem('Other', ' '), /Say where/); assert.equal(sourceProblem('Other', 'phone call'), null); assert.equal(sourceProblem("Line's website", ''), null)
 
 // F88: a Kinetic number inside RKS is explained; its own number, or a wrong one, is simply not found
 const co = [{ id: 'k', name: 'Kinetic Line' }]

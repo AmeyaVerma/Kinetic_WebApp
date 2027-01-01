@@ -63,6 +63,7 @@ import { lineFromItem, newKey } from './lineFromItem'
 import { isOceanLine } from '../../lib/freightSell'
 import { useFreightOnInvoice } from './useFreightOnInvoice'
 import { useCertOnInvoice } from './useCertOnInvoice'
+import { useBlFeeOnInvoice } from './useBlFeeOnInvoice'
 import { checkInvoice, CheckedRest, FaultList, type InvoiceCheck } from './InvoiceFaults'
 import { LOOK_FIRST, newFormKey, notConfirmed, saveOnce } from '../../lib/saveOnce'
 import { clearLost } from '../../lib/connectionNote'
@@ -533,6 +534,9 @@ export function InvoiceEditor({
     local: isLocalBill(billType), lines, setLines, zeroGst: isSezTreatment(party?.gstTreatment), percentDiscount: pctDisc,
   })
 
+  // SQL 4074: the USD 250 of a corrected House BL
+  const blFee = useBlFeeOnInvoice({ on: typed && !locked && canEdit && klNvocc && (row ? row.doc_kind === 'Proforma' : !invoiceId), bookingId: onBk, invoiceId: row?.id ?? null, lines, setLines, zeroGst: isSezTreatment(party?.gstTreatment), percentDiscount: pctDisc })
+
   // Package 063: what looks wrong is said beside the field while it is typed, by the rules of the approvers' list. No pop-up (Siddharth, 28 Dec) and nothing is stopped.
   const tells = !locked && canEdit && coKind !== 'fedrex'
   const bank = useBankRate(date, tells && lines.some((l) => l.currency === 'USD'))
@@ -878,7 +882,7 @@ export function InvoiceEditor({
 
       {noteWrongParty && <p role="status" data-testid="note-wrong-party" className="rounded-btn border border-border bg-chip-customs-bg px-3 py-2 text-sm font-medium text-warning">This {row?.doc_kind.toLowerCase()} is made out to {row?.party_name ?? 'one customer'}, but invoice {agn?.erp_ref ?? agn?.invoice_no} is billed to {agn?.party_name ?? 'another'}. Check which one is right.</p>}
       {!locked && canEdit && (against || agn) && <NoteFromInvoice src={noteSrc} failed={noteSrcFailed} credit={isCredit} sell={fs.bring} note={noteLines} total={totals.grand} currency={currency} onAdd={(ls) => setLines((old) => [...old, ...ls.map((l) => ({ ...l, key: newKey() }))])} />}
-      {lc.strip}{fs.strip}{cc.strip}
+      {lc.strip}{fs.strip}{cc.strip}{blFee}
       {/* Mobile pass (Ameya, 20 Dec: "Rework it"): on a phone each line is a card with the same fields, the same inputs and the same sums as the
           laptop table below (which a phone no longer shows). Nothing about how a line is worked out changes. */}
       <ul className="space-y-3 md:hidden" data-testid="invoice-line-cards">

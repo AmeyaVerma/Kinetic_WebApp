@@ -59,3 +59,16 @@ const ws = tableScale(wide, wr, undefined, 768, 'inter'); ok(ws < 1 && ws >= 0.6
 // customer's month: Indian grouping for rupees, Western for dollars, the closing balance is the sum of the balances
 eq(monthFigures({ customer: 'T', month: 'M', currency: 'INR', rows: [{ doc: 'A', date: '2026-12-02', amount: 595677, received: 0, balance: 595677 }, { doc: 'B', date: '2026-12-03', amount: 10, received: 10, balance: 0 }] }).closing, '5,95,677.00')
 eq(monthFigures({ customer: 'T', month: 'M', currency: 'USD', rows: [{ doc: 'A', date: '2026-12-02', amount: 1000000, received: 0, balance: 1000000 }] }).closing, '1,000,000.00')
+
+// the papers in the invoice's look: a short one stays on one page, a long table runs on, and long names do not break the drawing
+void (async () => {
+  const { renderToBuffer } = await import('@react-pdf/renderer'), { createElement: h } = await import('react')
+  const { StatementDocument } = await import('../../src/lib/pdf/templates/StatementDocument.tsx'), { GenericDocument } = await import('../../src/lib/pdf/templates/RksDocuments.tsx')
+  const f = { reg: 'Helvetica', bold: 'Helvetica-Bold', extra: 'Helvetica-Bold', inter: false }, pages = async (el) => ((await renderToBuffer(el)).toString('latin1').match(/\/Type \/Page\b(?!s)/g) ?? []).length
+  const company = { legalName: 'TEST COMPANY PRIVATE LIMITED', addressLine: 'TEST ADDRESS', tel: '', email: '', website: '', gstin: 'TEST', pan: '', cin: '', registeredOffice: 'TEST', bankName: '', bankAccount: '', bankIfsc: '', tagline: '' }
+  const row = ['TEST-1', 'TEST CUSTOMER', 'TEST SHIPPER', 'JEBEL ALI → NHAVA SHEVA', "3x20'", '1.00', '1.00', '0.00', '0.00']
+  const st = (n) => h(StatementDocument, { f, logo: null, p: { company, agent: 'TEST AGENT', period: 'P', number: '1', status: 'Final', imports: Array.from({ length: n }, () => row), exports: [], importSub: '0', exportSub: '0', charges: '0', opening: '0', payments: [], adjustments: [], closing: '0', reconciled: '', finalisedBy: '', generatedOn: '' } })
+  eq(await pages(st(3)), 1); ok((await pages(st(60))) > 2)
+  const doc = (n, name) => h(GenericDocument, { f, logo: null, spec: { title: 'JOB ORDER', subtitle: '', company, refs: [['No.', '1']], sections: [{ title: 'Details', rows: [['Consignee', name], ['ETA', '']] }, { title: 'Containers', table: { cols: ['#', 'Container no.'], rows: Array.from({ length: n }, (_, i) => [String(i + 1), 'TEST1234567']) } }] } })
+  eq(await pages(doc(3, 'TEST')), 1); eq(await pages(doc(40, 'TEST LONG NAME '.repeat(30))), 2)
+})()

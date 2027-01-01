@@ -62,7 +62,7 @@ export function VoyageSection({ vesselId, canWrite, canPropose }: { vesselId: st
   })
   const save = async () => {
     if (!draft.voyage.trim()) { setErr('The voyage number is required.'); return }
-    // F171: at RKS new dates typed here move other bookings too, so the same window lists them and asks where the dates came from, before anything is saved
+    // F171: at RKS new dates typed here move other bookings too, so the same window lists them before anything is saved
     const was = sailOn && editId ? rows.find((v) => v.id === editId) : undefined
     if (was && (['pol_eta', 'pol_etd', 'pod_eta'] as const).some((k) => (was[k] ?? '').slice(0, 10) !== draft[k].slice(0, 10))) {
       setErr('')

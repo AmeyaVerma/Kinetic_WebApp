@@ -16,13 +16,13 @@ import { PageLoading } from '../../components/ui/Loading'
 import { bkDate } from '../../components/rks-booking/ui'
 import type { BlSnapshot } from '../../lib/pdf/blSnapshot'
 import type { BlType } from '../../lib/pdf/strings/bl'
+import { BlFinalNote, useBlFinal } from '../../components/kinetic/bl/BlCorrect'
 import { asDraft, readBlEdits, type BlEdits, type BlTextKey } from '../../lib/pdf/klBlEdits'
 import { countText, numOf, weightText, withPackages } from '../../lib/pdf/klBlChecks'
 import { downloadPdf, storeDocVersion } from '../../lib/pdf/docVersions'
 import { useKlBl, type KlBlData, type KlBlRow } from '../../components/kinetic/bl/useKlBl'
 import { shownTexts } from '../../lib/blShown'
 import { AddBl } from '../../components/kinetic/bl/AddBl'
-import { boxNames } from '../../lib/blWarn'
 import { blNow, otherHouses, ownChecks } from '../../components/kinetic/bl/ownChecks'
 import { useBlDraft } from '../../components/kinetic/bl/useBlDraft'
 import { BlField, BlPop, StepCard } from '../../components/kinetic/bl/parts'
@@ -93,12 +93,14 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
   const tenant = useAuthStore((s) => s.activeCompanyId)
   const { build, checks, checksError, reload, refresh, ports, podInIndia, podIsOurs } = data
   const canWrite = admin || access.can('kb.documents.use')
-  const locked = !canWrite || row.status !== 'Draft', isDraft = row.status === 'Draft'
+  const isDraft = row.status === 'Draft', shut = !canWrite || !isDraft
+  // SQL 4074: once the customer has confirmed a House BL it changes only by a correction; what is not in their text (the delivery agent) still does
+  const { state: final, load: lookFinal } = useBlFinal(row.id, row.role === 'House', row.version, row.status), locked = shut || !!final?.final
   const gate = useKlBookingGate(booking.dbId), kyc = gate?.blocked ? `Blocked: ${blockReason(gate)}` : null
   // the customer's side of a House BL (SQL 3820)
   const asksCustomer = useFeature('portal_rules') && row.role === 'House' && row.status !== 'Cancelled'
   const sent = useSent(booking.dbId, asksCustomer, row.version)
-  const d = useBlDraft(row.id, row.current_fields, row.version, locked, () => void reload())
+  const d = useBlDraft(row.id, row.current_fields, row.version, shut, () => void reload())
   const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [say, setSay] = useState(''), [see, setSee] = useState(false), [asking, setAsking] = useState(false), [adding, setAdding] = useState<'House' | 'Master' | null>(null)
 
   const si = useSi(booking.dbId, row.id, canWrite), [side, setSide] = useState<Side>('bl')
@@ -123,11 +125,12 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
   /* what is still left: the checks (ownChecks, the same ones the Admin sees), each with what puts it right */
   const conflicts = Object.keys(d.conflicts).length, settings = `/nvocc/${encodeURIComponent(booking.id)}?tab=shipment`
   const others = otherHouses(rows, row, (b) => build(b)), booked = base.kl?.boxes ?? []
-  const { list, sob, late, sobSays, twice, wrong, gross, net, packs, box, empty, named, firstBlank } = ownChecks({ row, booking, ports, weDeliver: podInIndia || podIsOurs, n: bl, clash: conflicts, others, days: data.days, booked })
+  const { list, sob, late, sobSays, wrong, gross, net, packs, box, empty, named, firstBlank } = ownChecks({ row, booking, ports, weDeliver: podInIndia || podIsOurs, n: bl, clash: conflicts, others, days: data.days, booked })
+  const goAgain = async () => { lookFinal(); await reload() }
   const takeSum = () => { if (gross?.use) d.set('grossWeight', weightText(gross.use)); if (packs?.use) d.set('description', withPackages(val('description'), packs.use)) }
   const RIGHT: Record<string, Pick<Own, 'fix' | 'to'>> = {
     blanks: { fix: { label: 'Fill', run: () => firstBlank && focusOn(firstBlank) } },
-    sob: { fix: { label: sob ? 'Change' : 'Fill', run: () => focusOn('shippedOnBoard') } },
+    sob: { to: { label: sob ? 'Change' : 'Fill', href: settings } },
     weights: { fix: { label: 'Fix', run: () => { if (gross?.use || packs?.use) { takeSum(); setSay('The sum of the containers is on the BL now.') } else focusOn(net && !gross ? 'netWeight' : 'grossWeight') } } },
     boxes: { fix: { label: 'Fill', run: () => focusOn('containers') } },
     agent: { to: { label: 'Choose', href: settings } }, terms: { to: { label: 'Choose', href: settings } },
@@ -135,8 +138,8 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
     named: { fix: { label: 'Fix', run: () => focusOn('consignee') } },
     both: { fix: { label: 'Look', run: () => focusOn((Object.keys(d.conflicts)[0] === 'boxes' ? 'containers' : Object.keys(d.conflicts)[0]) as BlTextKey) } },
   }
-  const own: Own[] = list.map((o) => ({ ...o, ...RIGHT[o.id] }))
-  const doubts = isDraft ? own.filter((o) => o.warn) : [], goneOut = twice.filter((x) => x.out) // asked about before it is issued; nothing is stopped
+  const own: Own[] = list.map((o) => ({ ...o, ...(final?.final && RIGHT[o.id]?.fix ? {} : RIGHT[o.id]) }))
+  const doubts = isDraft ? own.filter((o) => o.warn) : [] // asked about before it is issued; nothing is stopped
   const s = serverLines(row, checks, kyc)
   const waitsCustomer = asksCustomer && isDraft && !draftConfirmed(sent.rows ? newestSent(sent.rows, 'HBL_DRAFT', row.id) : null)
   /* the customer's SI against what is typed now; an issued BL against the copy that went out */
@@ -306,12 +309,13 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
       {err && !asking && !adding && <p role="alert" className="mb-4 rounded-[10px] border border-danger bg-surface px-4 py-3 text-[14px] text-danger">{err}</p>}
       {reading && keptErr && <p role="alert" className="mb-4 rounded-[10px] border border-danger bg-surface px-4 py-3 text-[14px] text-danger">The issued copy could not be read, so it is not shown. Reload the page to try again.</p>}
       {d.state === 'failed' && <p role="alert" className="mb-4 rounded-[10px] border border-danger bg-surface px-4 py-3 text-[14px] text-danger">What you typed is not saved yet: {d.error}. It is tried again by itself; keep this page open.</p>}
-      {!isDraft && !say && row.status !== 'Cancelled' && <p className="mb-4 rounded-[10px] border border-border bg-surface px-4 py-3 text-[14px] text-text-2">This BL is issued, so it no longer changes. Use Amendments, under More, for a change.</p>}
+      <BlFinalNote s={final} status={row.status} admin={admin} invoices={`/nvocc/${encodeURIComponent(booking.id)}?tab=invoicing`} />
+      {!isDraft && !final && !say && row.status !== 'Cancelled' && <p className="mb-4 rounded-[10px] border border-border bg-surface px-4 py-3 text-[14px] text-text-2">This BL is issued, so it no longer changes. Use Amendments, under More, for a change.</p>}
       {!isDraft && ours?.missing && <div className="mb-4 flex flex-wrap items-center gap-3 rounded-[10px] border border-border bg-surface px-4 py-3 text-[14px] text-text" data-testid="bl-no-signature"><p className="min-w-0 flex-1">{ours.note}</p>{ours.button}</div>}
 
       <div className={`blm-grid ${shows === 'both' ? 'is-both' : ''}`}>
         <div className="blm-steps">
-          <SiCard booking={booking} row={row} houses={rows.filter((b) => b.role === 'House' && b.status !== 'Cancelled')} si={si} cmp={cmp} canWrite={canWrite} me={me?.name ?? 'Ops'} onUse={useSiBox} fill={siFill} onFill={putSi} onView={seeSi} settings={settings} />
+          <SiCard booking={booking} row={row} houses={rows.filter((b) => b.role === 'House' && b.status !== 'Cancelled')} si={si} cmp={cmp} canWrite={canWrite && !(isDraft && final?.final)} me={me?.name ?? 'Ops'} onUse={useSiBox} fill={siFill} onFill={putSi} onView={seeSi} settings={settings} />
           <StepCard n={1} title="Parties" ok={!empty.parties.length && !named}>
             <div className="blm-cols3">
               <BlField {...f} k="consignor" label="Shipper" from={from.consignor} rows={4} warn={empty.parties.includes('Shipper') ? 'Needed before issue' : null} />
@@ -325,8 +329,9 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
               <BlField {...f} k="vesselVoyage" label="Vessel and voyage" from={from.vesselVoyage} placeholder="Vessel / voyage" warn={empty.route.includes('Vessel') ? 'Needed before issue' : empty.route.includes('Voyage') ? 'Add the voyage after a slash' : null} />
               <BlField {...f} k="portOfLoading" label="Port of loading" from={from.portOfLoading} warn={empty.route.includes('Port of loading') ? 'Needed before issue' : null} />
               <BlField {...f} k="portOfDischarge" label="Port of discharge" from={from.portOfDischarge} warn={empty.route.includes('Port of discharge') ? 'Needed before issue' : null} />
-              <BlField {...f} k="shippedOnBoard" label="Shipped on board" from={from.shippedOnBoard} date warn={isDraft && !sob ? `Needed before issue${sobSays ? `. ${sobSays.text}` : ''}` : late ? 'This date is still to come' : sobSays?.text}
-                use={sobSays?.use ? { label: `Use ${bkDate(sobSays.use)}`, run: () => d.set('shippedOnBoard', sobSays.use === from.shippedOnBoard ? undefined : sobSays.use!) } : undefined} />
+              <div className="min-w-0"><p className="blm-lab">Shipped on board</p><p className="blm-in" style={{ background: 'var(--surface-head)' }} data-testid="bl-sob">{sob ? bkDate(sob) : 'Not filled'}</p>
+                <p className="blm-src"><span className={isDraft && (!sob || late || sobSays) ? 'blm-warn' : ''}>{!isDraft ? 'Date of issue' : !sob ? 'Needed before issue: the ETD at the port of loading' : late ? 'This date is still to come' : sobSays?.text ?? 'Same as the ETD at the port of loading'}</span></p>
+                {isDraft && canWrite && <Link className="blm-link text-[13px]" to={settings}>Change the ETD</Link>}</div>
             </div>
             <details className="mt-3">
               <summary className="blm-link w-fit cursor-pointer text-[13.5px]">Other boxes of the route</summary>
@@ -337,7 +342,7 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
                 <BlField {...f} k="transhipment" label="Place of transhipment" from={from.transhipment} />
               </div>
               <div className="blm-goods" style={{ marginTop: 12 }}>
-                <BlField {...f} k="deliveryAgent" label="Delivery agent" from={from.deliveryAgent} rows={4} />
+                <BlField {...f} locked={shut} k="deliveryAgent" label="Delivery agent" from={from.deliveryAgent} rows={4} />
                 <div><p className="blm-lab">Freight terms</p><p className="blm-in" style={{ background: 'var(--surface-head)' }}>{(booking.freightTerms ?? '').toUpperCase() || 'Not chosen'}</p><p className="blm-src"><span>From the booking; changed there</span></p></div>
               </div>
             </details>
@@ -357,11 +362,11 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
 
           <StepCard n={4} title="Check and issue" ok={!isDraft || ready}>
             <BlCheck booking={booking} row={row} own={own} checks={checks} checksError={checksError} kyc={kyc} admin={admin} canWrite={canWrite} me={me?.name ?? 'Admin'} open={open} customerOpen={waitsCustomer && !!sent.rows}
-              customer={asksCustomer && <BlCustomer bookingId={booking.dbId!} blId={row.id} draft={isDraft} rows={sent.rows} canWrite={canWrite} makeDraft={makeDraft} makeIssued={makeIssued} issuedCopyAt={mine[0]?.generated_at ?? null} unsent={ours?.unsent ?? null} plain={!ours} onDone={async () => { await Promise.all([sent.load(), reload()]) }} />}
+              customer={asksCustomer && <BlCustomer bookingId={booking.dbId!} blId={row.id} draft={isDraft} rows={sent.rows} canWrite={canWrite} makeDraft={makeDraft} makeIssued={makeIssued} issuedCopyAt={mine[0]?.generated_at ?? null} unsent={ours?.unsent ?? null} plain={!ours} final={!!final?.final} admin={admin} onDone={async () => { lookFinal(); await Promise.all([sent.load(), reload()]) }} />}
               onType={(t) => void pickType(t)} onDone={reload} beforeAsk={d.flush} ours={ours} shown={shownTexts(now, row.bl_type, booking.freightTerms)} si={cmp && { ok: !cmp.sum.open.length && !cmp.sum.unread.length, text: siLine(cmp.sum) }} />
           </StepCard>
 
-          <BlMore booking={booking} row={row} all={rows} snapshot={shown} versions={isDraft ? [] : mine} admin={admin} canWrite={canWrite} blocked={!!kyc} checks={checks} days={data.days} podIsOurs={podIsOurs} onChanged={reload} onReissue={reissue} ours={ours} onSend={asksCustomer && canWrite && !isDraft ? sendSigned : undefined} onAddMaster={() => { setErr(''); setAdding('Master') }}
+          <BlMore booking={booking} row={row} all={rows} snapshot={shown} versions={mine} final={final} admin={admin} canWrite={canWrite} blocked={!!kyc} checks={checks} days={data.days} podIsOurs={podIsOurs} onChanged={goAgain} onReissue={reissue} ours={ours} onSend={asksCustomer && canWrite && !isDraft ? sendSigned : undefined} onAddMaster={() => { setErr(''); setAdding('Master') }}
             onBoxes={(nos) => d.set('boxes', boxesOf(boxes.length ? boxes : base.kl?.boxes ?? [], nos))} />
         </div>
         <aside className="blm-side blm-see" aria-label="What will print">
@@ -378,12 +383,11 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
         {hasSi && <SideSwitch at={shows === 'si' ? 'si' : 'bl'} onPick={setSide} />}
         {shows === 'si' ? <div className="blm-si"><SiView file={si.file!} /></div> : <BlPreview bare snapshot={shown} label={isDraft ? 'As typed so far' : 'As issued'} />}</BlPop>
       <BlPop open={asking} onClose={() => { if (!busy) setAsking(false) }} title={issueName} footer={<>
-        <button type="button" className="blm-btn" disabled={busy} onClick={() => setAsking(false)}>Cancel</button><button type="button" className="blm-btn is-main" disabled={busy} data-first={!doubts.length || undefined} onClick={() => void issue()}>{busy ? 'Issuing…' : goneOut.length ? 'Yes, issue a second BL' : doubts.length ? 'Yes, issue it like this' : issueName}</button></>}>
+        <button type="button" className="blm-btn" disabled={busy} onClick={() => setAsking(false)}>Cancel</button><button type="button" className="blm-btn is-main" disabled={busy} data-first={!doubts.length || undefined} onClick={() => void issue()}>{busy ? 'Issuing…' : doubts.length ? 'Yes, issue it like this' : issueName}</button></>}>
         {doubts.length > 0 && <div className="blm-conflict" style={{ margin: '0 0 14px' }} role="alert" data-testid="issue-doubts">
-          {goneOut.map((x) => <p key={x.no}><b>{x.no} is already {x.status.toLowerCase()} for {x.boxes.length === 1 ? 'the same container' : `${x.boxes.length} of the same containers`}</b> ({boxNames(x.boxes)}). With two BLs out, two people can claim the same cargo.</p>)}
-          {doubts.filter((o) => o.id !== 'twice' || !goneOut.length).map((o) => <p key={o.id} className="mt-1"><b>{o.title}.</b> {o.text}</p>)}
+          {doubts.map((o) => <p key={o.id} className="mt-1"><b>{o.title}.</b> {o.text}</p>)}
           <p className="mt-2">Do you want to issue {row.bl_number} all the same?</p></div>}
-        <p className="text-[14px] text-text-2">{row.role} BL <b className="text-text">{row.bl_number}</b> goes out under {company}. After this it no longer changes; a correction needs an amendment.{admin && !approved ? (ours ? ' Issuing it is your approval, and puts our signature on it.' : ' Issuing it is your approval: it carries our signature.') : ''}</p>
+        <p className="text-[14px] text-text-2">{row.role} BL <b className="text-text">{row.bl_number}</b> goes out under {company}. After this it no longer changes; a correction needs {row.role === 'House' ? 'an Admin’s approval and the USD 250 amendment charge' : 'an amendment'}.{admin && !approved ? (ours ? ' Issuing it is your approval, and puts our signature on it.' : ' Issuing it is your approval: it carries our signature.') : ''}</p>
         {err && <p role="alert" className="mt-3 text-[13.5px] text-danger">{err}</p>}
       </BlPop>
       {adding && <AddBl booking={booking} role={adding} houses={rows.filter((b) => b.role === 'House' && b.status !== 'Cancelled').map((b) => ({ no: b.bl_number, status: b.status }))} onClose={() => setAdding(null)} onAdded={added} />}

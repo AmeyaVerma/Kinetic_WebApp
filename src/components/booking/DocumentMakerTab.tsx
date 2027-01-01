@@ -15,6 +15,7 @@ import { BlDocument, BlBackside } from '../../lib/pdf/templates/BlFrontSheet'
 import { ContainerAttachSheet } from '../../lib/pdf/templates/ContainerAttachSheet'
 import { CroDocument } from '../../lib/pdf/templates/CroDocument'
 import { klOpDocBlob, klOpDocElement } from '../../lib/pdf/kinetic/klOpDocs'
+import { loadInvoiceFonts, type Fonts } from '../../lib/pdf/templates/InvoiceDocument'
 import { useCompanyKind } from '../../lib/company'
 import { blockReason, useKlBookingGate } from '../../lib/kycBlock'
 import { KycBlockedLine } from '../kyc/KycBlock'
@@ -412,9 +413,13 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine, only, onC
   const latestFor = (type: CardKey, group = '') =>
     versions.find((v) => v.doc_type === type && (v.equipment_group ?? '') === group)
 
+  // the invoice's font on screen too; until it is here the paper shows in the built-in one
+  const [paperFonts, setPaperFonts] = useState<Fonts>()
+  useEffect(() => { let on = true; if (kinetic) void loadInvoiceFonts().then((x) => { if (on) setPaperFonts(x) }).catch(() => {}); return () => { on = false } }, [kinetic])
+
   const renderOp = (snap: OpDocSnapshot) => {
-    // Kinetic Line (17 Dec build): CRO, Onboard, CAN, DO and Off-loading letter on the RKS document look
-    if (kinetic) return klOpDocElement(snap)
+    // Kinetic Line: CRO, Onboard, CAN, DO and Off-loading letter, on the invoice's format
+    if (kinetic) return klOpDocElement(snap, paperFonts)
     switch (snap.docType) {
       case 'cro':
         return <CroDocument snapshot={snap} />

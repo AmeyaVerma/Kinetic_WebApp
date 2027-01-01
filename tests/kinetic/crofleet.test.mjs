@@ -13,7 +13,7 @@ const cro = { depotId: 'd', qty: 1, sizeGroup: '20GP', validUntil: '2026-12-31',
 assert.equal(croIssueProblem(cro), null)
 assert.match(croIssueProblem({ ...cro, qty: 1.5 }), /whole number/)
 assert.match(croIssueProblem({ ...cro, validUntil: '2030-12-31' }), /31\/12\/2030. Check the year/)
-assert.equal(croQtyNote(5, 1), 'The booking is for 1 box. This CRO releases 5.'); assert.equal(croQtyNote(1, 1), null); assert.equal(croQtyNote(5, 0), null)
+assert.equal(croQtyNote(5, 1), 'The booking is for 1 box. This CRO releases 5.'); assert.equal(croQtyNote(1, 1), null); assert.equal(croQtyNote(1, 2, 1), null); assert.equal(croQtyNote(1, 2, 2), 'The booking is for 2 boxes. With the CRO already out, this releases 3.'); assert.equal(croQtyNote(5, 0), null)
 assert.match(croValidNote('2026-12-31', '2026-12-25'), /after the sailing date \(ETD 25\/12\/2026\)/); assert.equal(croValidNote('2026-12-25', '2026-12-25'), null); assert.equal(croValidNote('2026-12-31', null), null)
 // boxes that left the depot took their seal with them; a swapped one did not stay on the booking
 const box = (o) => ({ pickedAt: '2026-12-20', releaseReason: null, sizeGroup: '20GP', ...o })

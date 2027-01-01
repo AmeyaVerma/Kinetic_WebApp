@@ -211,7 +211,7 @@ function CroBlock({ c }: { c: KlCro }) {
 }
 
 function CroForm({ booking, existing, made, boxes, facts, onDone }: { booking: Booking; existing?: KlCro; /** every CRO of the booking, voided ones too */ made: KlCro[]; boxes: KlBookingBox[]; facts: { surveyorId: string | null; emptyYardId: string | null }; onDone: (err: string | null) => void }) {
-  const access = useAccess(), mayShipment = access.can('kbookings.nvocc_new.use') // the containers person has no Shipment tab to add the surveyor on
+  const access = useAccess(), admin = useIsAdminView(), mayShipment = access.can('kbookings.nvocc_new.use') // the containers person has no Shipment tab to add the surveyor on
   const [depots, setDepots] = useState<{ id: string; name: string }[]>([])
   const [depotsTick, setDepotsTick] = useState(0) // a depot added from the picker is read back
   useEffect(() => { void supabase.from('empty_depots').select('id, name').order('name').then(({ data }) => setDepots((data as { id: string; name: string }[] | null) ?? [])) }, [depotsTick])
@@ -232,10 +232,14 @@ function CroForm({ booking, existing, made, boxes, facts, onDone }: { booking: B
   const [seals, setSeals] = useState<SealDepot[]>([])
   useEffect(() => { loadSeals().then((s) => setSeals(s.depots), () => {}) }, [])
   const seal = sealLine(seals.find((d) => d.id === depot), Math.max(0, (Number(qty) || 0) - boxesOut(boxes, size, new Set(made.filter((c) => c.depotNow && c.depotNow !== depot).map((c) => c.id)))))
-  const qtyNote = croQtyNote(Number(qty), boxCountOf(booking.numberOfContainers, booking.containerQty)), validNote = croValidNote(valid, booking.etd)
+  // 4075: staff change the booking first, an Admin says why. The CRO this one replaces (same size, or the one being re-issued) does not count
+  const others = made.filter((c) => !c.voidedAt && !(c.sizeGroup === size.toUpperCase() && c.depotNow === depot) && !(c.id === existing?.id && existing.depotId && existing.depotId !== depot)).reduce((a, c) => a + (c.qty ?? 0), 0)
+  const [why, setWhy] = useState('')
+  const qtyNote = croQtyNote(Number(qty), boxCountOf(booking.numberOfContainers, booking.containerQty), others), validNote = croValidNote(valid, booking.etd)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const problem = (seal?.stop ? seal.text : null) ?? croIssueProblem({ depotId: depot || null, validUntil: valid || null, qty: Number(qty), surveyorId: facts.surveyorId, emptyYardId: facts.emptyYardId ?? (depot || null), today: todayIstDay() })
+  const overStop = qtyNote ? (admin ? (why.trim().length < 5 ? 'Type why more boxes go out than booked.' : null) : `${qtyNote} Change the number on the booking first, or ask an Admin.`) : null
+  const problem = (seal?.stop ? seal.text : null) ?? (admin ? null : overStop) ?? croIssueProblem({ depotId: depot || null, validUntil: valid || null, qty: Number(qty), surveyorId: facts.surveyorId, emptyYardId: facts.emptyYardId ?? (depot || null), today: todayIstDay() }) ?? overStop
   const ver = nextCroVersion(made, size)
   const preview = `${booking.bookingRef}_CRO_${Number(qty) || 'n'}X${(size.match(/\d+/)?.[0]) ?? ''}${ver > 1 ? `_V${ver}` : ''}`
   const go = async () => {
@@ -249,7 +253,7 @@ function CroForm({ booking, existing, made, boxes, facts, onDone }: { booking: B
       if (v) { setBusy(false); setErr(v); return }
     }
     const e = await klRpc('kl_issue_cro', { p_booking: booking.dbId, p_size_group: size.toUpperCase(), p_qty: Number(qty), p_depot: depot || null,
-      p_valid_until: valid || null, p_released_to: to || null, p_free_days: /^\d{1,3}$/.test(free.trim()) ? Number(free) : null })
+      p_valid_until: valid || null, p_released_to: to || null, p_free_days: /^\d{1,3}$/.test(free.trim()) ? Number(free) : null, ...(qtyNote ? { p_over_reason: why.trim() } : {}) })
     setBusy(false)
     if (e) { setErr(e); return }
     onDone(null)
@@ -260,6 +264,7 @@ function CroForm({ booking, existing, made, boxes, facts, onDone }: { booking: B
         <div className="block"><span className="mb-1 block text-fs-caption text-text-2">Size *</span><MasterPicker master="container_type" value={size} placeholder="20GP, 40HC" onPick={(p) => setSize(p.name)} onClear={() => setSize('')} /></div>
         <label className="block"><span className="mb-1 block text-fs-caption text-text-2">How many *</span><input className={cls} value={qty} inputMode="numeric" onChange={(e) => setQty(e.target.value)} aria-label="How many boxes" />{qtyNote && <span role="status" className="mt-1 block text-fs-caption text-warning">{qtyNote}</span>}</label>
       </div>
+      {qtyNote && admin && <label className="block"><span className="mb-1 block text-fs-caption text-text-2">Why more than booked *</span><input className={cls} value={why} onChange={(e) => setWhy(e.target.value)} aria-label="Why more than booked" /></label>}
       {/* Siddharth, 21 Dec (match RKS): the yard picker with "Add to master" */}
       <div className="block"><span className="mb-1 block text-fs-caption text-text-2">Depot *</span>
         <MasterPicker master="empty_yard" value={depots.find((d) => d.id === depot)?.name ?? ''} placeholder="Search or add a depot"

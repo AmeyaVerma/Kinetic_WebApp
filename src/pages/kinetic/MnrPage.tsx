@@ -21,7 +21,7 @@ import { NotSwitchedOn } from './KlState'
 import { klRpc } from './klRelease'
 import {
   STAGE_LABEL, hoursProblem, linesPayload, loadDepots, loadMnrBoard, loadMnrLines, loadRepairableBoxes,
-  type ChargeTo, type LineDraft, type MnrJob, type MnrLine, type MnrStage,
+  type ChargeTo, type LineDraft, type MnrJob, type MnrLine, type MnrStage, loadRemovedRepairs, type RemovedRepair,
 } from './klMnr'
 import { todayIst } from '../../lib/kpi'
 import { stopAtBadDate } from '../../lib/badDate'
@@ -70,7 +70,8 @@ export function MnrPage() {
   const [opening, setOpening] = useState(false)
   const [msg, setMsg] = useState('')
 
-  const load = useCallback(async () => { setBoard(await loadMnrBoard()) }, [])
+  const [removed, setRemoved] = useState<RemovedRepair[]>([]) // 4075
+  const load = useCallback(async () => { setBoard(await loadMnrBoard()); setRemoved(await loadRemovedRepairs()) }, [])
   useEffect(() => { void load() }, [load])
 
   const jobs = useMemo(() => board?.jobs ?? [], [board])
@@ -124,6 +125,20 @@ export function MnrPage() {
         </Card>
       )}
 
+      {tab === 'closed' && removed.length > 0 && (
+        <Card className="overflow-x-auto" data-testid="mnr-removed">
+          <CardHeader title={`Removed (${removed.length})`} />
+          <table className="w-full min-w-[640px] text-fs-body"><tbody>
+            {removed.map((r) => (
+              <tr key={r.id} className="border-t border-border">
+                <td className="px-4 py-2.5 font-mono text-text">{r.job}</td><td className="px-4 py-2.5 font-mono text-text">{displayContainerNo(r.box)}</td>
+                <td className="px-4 py-2.5 text-text-2">{r.damage}</td><td className="px-4 py-2.5 text-text">{r.reason}</td>
+                <td className="px-4 py-2.5 text-text-muted">{[r.by, fmtDate(r.at)].filter(Boolean).join(' · ')}</td>
+              </tr>))}
+          </tbody></table>
+        </Card>
+      )}
+
       {!board?.missing && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.6fr_1fr]">
           {job ? <JobCard key={job.id} job={job} admin={admin} mayWork={mayWork} seesAmounts={seesAmounts} onDone={(t) => { if (t) setMsg(t); void load() }} /> : <div />}
@@ -139,7 +154,7 @@ export function MnrPage() {
 function JobCard({ job, admin, mayWork, seesAmounts, onDone }: { job: MnrJob; admin: boolean; mayWork: boolean; seesAmounts: boolean; onDone: (msg?: string) => void }) {
   const [lines, setLines] = useState<MnrLine[] | null>(null)
   const [editing, setEditing] = useState(false)
-  const [ask, setAsk] = useState<'revise' | 'reject' | 'close' | 'repaired' | null>(null)
+  const [ask, setAsk] = useState<'revise' | 'reject' | 'close' | 'repaired' | 'remove' | null>(null)
   const [text, setText] = useState('')
   const [day, setDay] = useState(istDay(new Date()))
   const [err, setErr] = useState('')
@@ -245,21 +260,23 @@ function JobCard({ job, admin, mayWork, seesAmounts, onDone }: { job: MnrJob; ad
             {job.stage === 'waiting_approval' && !admin && <p className="text-fs-caption text-text-muted">With Admin for approval.</p>}
             {job.stage === 'in_repair' && mayWork && <Button onClick={() => setAsk('repaired')}>Repair passed</Button>}
             {job.stage === 'to_recover' && admin && <Button variant="secondary" onClick={() => setAsk('close')}>Close by hand</Button>}
+            {!job.recoveryInvoice && (admin || (mayWork && !['to_recover', 'closed', 'rejected'].includes(job.stage))) && <Button variant="secondary" className="text-chip-hold-fg" onClick={() => setAsk('remove')}>Remove this repair</Button>}
           </div>
         )}
       </div>
 
       <Modal open={ask !== null} onClose={() => setAsk(null)}
-        title={ask === 'revise' ? 'Ask the depot to revise' : ask === 'reject' ? `Reject ${job.jobNo}` : ask === 'close' ? `Close ${job.jobNo}` : 'Repair passed'}
-        subtitle={ask === 'revise' ? 'The job goes back to M&R for the depot\'s new version.' : ask === 'close' ? 'For a debit recovered outside the ERP or written off.' : ask === 'repaired' ? 'The box goes back to available.' : undefined}
+        title={ask === 'revise' ? 'Ask the depot to revise' : ask === 'reject' ? `Reject ${job.jobNo}` : ask === 'close' ? `Close ${job.jobNo}` : ask === 'remove' ? `Remove ${job.jobNo}?` : 'Repair passed'}
+        subtitle={ask === 'revise' ? 'The job goes back to M&R for the depot\'s new version.' : ask === 'close' ? 'For a debit recovered outside the ERP or written off.' : ask === 'repaired' ? 'The box goes back to available.' : ask === 'remove' ? 'For a repair entered by mistake. It stays readable under Closed, with your name and the reason.' : undefined}
         footer={<div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={() => setAsk(null)}>Back</Button>
           <Button disabled={busy || (ask !== 'repaired' && !text.trim())} className="disabled:opacity-50" onClick={() => {
             if (ask === 'revise') void run('kl_mnr_decide', { p_estimate: job.id, p_decision: 'revise', p_reason: text }, `${job.jobNo} sent back for the depot to revise.`)
             else if (ask === 'reject') void run('kl_mnr_decide', { p_estimate: job.id, p_decision: 'reject', p_reason: text }, `${job.jobNo} rejected.`)
             else if (ask === 'close') void run('kl_mnr_close', { p_estimate: job.id, p_note: text }, `${job.jobNo} closed.`)
+            else if (ask === 'remove') void run('kl_mnr_remove', { p_estimate: job.id, p_reason: text }, `${job.jobNo} removed.`)
             else void run('kl_mnr_mark_repaired', { p_estimate: job.id, p_survey_note: text, p_at: new Date(`${day}T12:00:00`).toISOString() }, `${job.jobNo}: repair passed, box available.`)
-          }}>{ask === 'revise' ? 'Send back' : ask === 'reject' ? 'Reject' : ask === 'close' ? 'Close job' : 'Repair passed'}</Button>
+          }}>{ask === 'revise' ? 'Send back' : ask === 'reject' ? 'Reject' : ask === 'close' ? 'Close job' : ask === 'remove' ? 'Remove' : 'Repair passed'}</Button>
         </div>}>
         {ask === 'repaired' && <label className="mb-3 block text-fs-caption text-text-muted">Survey date<DateInput value={day} onChange={setDay} className="mt-1" aria-label="Survey date" /></label>}
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} className="w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text"

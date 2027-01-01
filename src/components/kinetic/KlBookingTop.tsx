@@ -188,15 +188,15 @@ export function KlBookingTopWired({ booking, onHold, isAdmin, ...p }: Omit<Param
   const hold = useNvoccHold({ dbId: booking.dbId, onHold, isAdmin }), reuse = useCloneBooking(booking)
   const live = !booking.cancelled && !booking.demo && !!booking.dbId
   const passOn = useFeature('pass_to') && !!booking.dbId && !booking.demo, [passing, setPassing] = useState(false)
-  // C6: the dates of a sailing in one window, with the freight and the NVOCC bookings that move. A transhipment booking has one line per vessel.
+  // C6: the dates of a sailing in one window, for this booking or for all bookings with the vessel. A transhipment booking has one line per vessel.
   const access = useAccess()
   const datesOn = useFeature('sailing_dates') && live && (isAdmin || access.can('kb.shipment.use')), sailing = useSailingDates(), fetchBookings = useDataStore((s) => s.fetchBookings)
-  const legs = (booking.vesselLegs ?? []).filter((l) => l.voyageId), sails = legs.length ? legs.map((l) => ({ id: l.voyageId as string, name: [l.vesselName, l.voyageNo].filter(Boolean).join(' ') })) : [{ id: booking.voyageId ?? null, name: [booking.vesselName, booking.voyageNo].filter(Boolean).join(' ') }]
-  const changeDates = async (x: { id: string | null; name: string }) => {
+  const legs = (booking.vesselLegs ?? []).filter((l) => l.voyageId), sails = legs.length ? legs.map((l) => ({ id: l.voyageId as string | null, name: [l.vesselName, l.voyageNo].filter(Boolean).join(' '), eta: l.etaOrigin, etd: l.etdOrigin, pod: l.etaDestination })) : [{ id: booking.voyageId ?? null, name: [booking.vesselName, booking.voyageNo].filter(Boolean).join(' '), eta: null as string | null, etd: booking.etd as string | null, pod: booking.eta as string | null }]
+  const changeDates = async (x: (typeof sails)[number]) => {
     const d = (v: string | null | undefined) => String(v ?? '').slice(0, 10)
-    const now = x.id ? await voyageNow(x.id) : { polEta: '', polEtd: d(booking.etd), podEta: d(booking.eta) }
-    if (!now) { toast('The voyage could not be read. Try again.'); return }
-    const moved = await sailing.askSailing({ voyageId: x.id, voyageName: x.name, ff: booking.dbId ? { id: booking.dbId, ref: booking.bookingRef } : null, now, noPolEta: !x.id })
+    const now = { polEta: d(x.eta), polEtd: d(x.etd), podEta: d(x.pod) }, onVoyage = x.id ? await voyageNow(x.id) : null
+    if (x.id && !onVoyage) { toast('The voyage could not be read. Try again.'); return }
+    const moved = await sailing.askSailing({ voyageId: x.id, voyageName: x.name, ff: booking.dbId ? { id: booking.dbId, ref: booking.bookingRef } : null, now, onVoyage, noPolEta: !x.id })
     if (moved === null) return
     toast(`Dates changed on ${moved} booking${moved === 1 ? '' : 's'}`)
     await fetchBookings()

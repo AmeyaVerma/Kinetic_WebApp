@@ -45,6 +45,8 @@ check('only writes count, never reads, sign-in or the error log', () => {
   assert.ok(isWriteRequest('https://x.supabase.co/storage/v1/object/docs/a.pdf', 'POST'))
   assert.ok(isWriteRequest('https://x.supabase.co/functions/v1/portal-invite', 'POST'))
   assert.ok(!isWriteRequest(R, 'GET'))
+  assert.ok(!isWriteRequest('https://x.supabase.co/rest/v1/rpc/voyage_moves', 'POST')) // the question which bookings take the new dates is no save
+  assert.ok(isWriteRequest('https://x.supabase.co/rest/v1/rpc/change_sailing_dates', 'POST'))
   assert.ok(!isWriteRequest(R, undefined))
   assert.ok(!isWriteRequest('https://x.supabase.co/auth/v1/token', 'POST'))
   assert.ok(!isWriteRequest('https://x.supabase.co/rest/v1/client_errors', 'POST'))

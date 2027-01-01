@@ -1,4 +1,4 @@
-import { useSailingDates } from '../rks-booking/SailingDates'
+import { useSailingDates, voyageNow } from '../rks-booking/SailingDates'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pencil } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -118,7 +118,7 @@ export function RksEditProvider({ shipment, children }: { shipment: FfShipment; 
     opened.current = { version: seen.rowVersion ?? null, seen, voyage: v ? { id: v.id, dates: { pol_eta: day(v.pol_eta), pol_etd: day(v.pol_etd), pod_eta: day(v.pod_eta) } } : null }
   }
   const rksAdmin = rksCo && String(user?.role) === 'admin'
-  const sailing = useSailingDates() // F171: a sailing's dates are changed in one place, which lists the bookings that move and asks where the dates came from
+  const sailing = useSailingDates() // F171: a sailing's dates are changed in one place, for this booking or for all bookings with the vessel
   const access = useAccess()
   // F73: Edit shows only to someone who may change the booking (the database refused the rest after they had typed)
   const canEdit = ['admin', 'staff', 'documentation', 'ops', 'sales'].includes(String(user?.role)) && (!rksCo || access.can('rb.shipment.use')) && !bookingLockedFor(shipment, rksAdmin)
@@ -294,7 +294,7 @@ Save these changes?`)
     setBusy(true)
     setMsg('')
     let error: { message: string } | null = null
-    // F171: no voyage from the vessel list, so only this booking moves; a date that was there before still asks where the new one came from
+    // F171: no voyage from the vessel list, so it is asked against the bookings with the same vessel and voyage typed
     if (rks1 && !saveVoyageId && !('voyage_id' in patch) && (['pol_eta', 'pol_etd', 'pod_eta'] as const).some((k) => k in patch && day({ pol_eta: shipment.polEta, pol_etd: shipment.polEtd, pod_eta: shipment.podEta }[k]))) {
       const at = (k: 'pol_eta' | 'pol_etd' | 'pod_eta', was: unknown) => (k in patch ? day(patch[k]) : day(was))
       setBusy(false)
@@ -316,14 +316,16 @@ Save these changes?`)
     }
     if (error) { setBusy(false); setMsg(`Nothing was saved. ${error.message}`); return }
     // The voyage dates go straight after the booking's change, so the save confirmation counts both writes as one Save.
-    let datesProblem = ''
+    let datesProblem = '', movedTo = 0
     if (dateChange && saveVoyageId && rks1) {
       setBusy(false)
       const was = opened.current?.voyage?.id === saveVoyageId ? opened.current.voyage.dates : null
       const moved = await sailing.askSailing({
         voyageId: saveVoyageId, voyageName: [val('vesselName'), val('voyageNo')].filter(Boolean).join(' '), ff: { id: shipment.dbId, ref: shipment.ref },
-        now: was ? { polEta: was.pol_eta ?? '', polEtd: was.pol_etd ?? '', podEta: was.pod_eta ?? '' } : { polEta: day(val('polEta')), polEtd: day(val('polEtd')), podEta: day(val('podEta')) }, typed: dateChange,
+        now: { polEta: day(val('polEta')), polEtd: day(val('polEtd')), podEta: day(val('podEta')) },
+        onVoyage: was ? { polEta: was.pol_eta ?? '', polEtd: was.pol_etd ?? '', podEta: was.pod_eta ?? '' } : await voyageNow(saveVoyageId), typed: dateChange,
       })
+      movedTo = moved ?? 0
       if (moved === null) datesProblem = `${Object.keys(patch).length ? 'The booking is saved. ' : ''}The sailing dates were not changed.`
     } else if (dateChange && saveVoyageId) {
       const bookingSaved = Object.keys(patch).length > 0
@@ -348,7 +350,7 @@ Save these changes?`)
     if (datesProblem) { setMsg(datesProblem); return } // stays in edit with the typed dates, so Save can be pressed again
     setEditing(false)
     setVoyageDates(null)
-    setMsg(dateChange ? 'Saved. The new dates are on the voyage, and every booking on it now shows them.' : 'Saved.')
+    setMsg(!dateChange ? 'Saved.' : rks1 ? (movedTo > 1 ? `Saved. ${movedTo} bookings with this vessel show the new dates.` : 'Saved.') : 'Saved. The new dates are on the voyage, and every booking on it now shows them.')
   }
 
   const value: Ctx = {
@@ -507,7 +509,8 @@ export function VesselVoyageF() {
   const picked = voyages.find((v) => v.id === voyageId)
   const others = picked?.bookings ? picked.bookings - 1 : 0
   const note = fromMaster
-    ? <p className="col-span-full -mt-1 text-[11px] text-muted">POL ETA, POL ETD and POD ETA belong to the voyage in the vessel master{others > 0 ? `, and ${others} other booking${others === 1 ? '' : 's'} on it show${others === 1 ? 's' : ''} the same dates` : ''}. {c.editing ? 'Change them here and press Save at the top (or Save dates to the voyage): every booking on this voyage shows the new dates, and the change is logged on the voyage and on each booking.' : 'Edit the booking to change them.'}</p>
+    ? rksOnly ? (others > 0 ? <p className="col-span-full -mt-1 text-[11px] text-muted">{others === 1 ? 'One other booking is' : `${others} other bookings are`} on this vessel and voyage.{c.editing ? ' Save asks whether new dates are for this booking or for all of them.' : ''}</p> : null)
+    : <p className="col-span-full -mt-1 text-[11px] text-muted">POL ETA, POL ETD and POD ETA belong to the voyage in the vessel master{others > 0 ? `, and ${others} other booking${others === 1 ? '' : 's'} on it show${others === 1 ? 's' : ''} the same dates` : ''}. {c.editing ? 'Change them here and press Save at the top (or Save dates to the voyage): every booking on this voyage shows the new dates, and the change is logged on the voyage and on each booking.' : 'Edit the booking to change them.'}</p>
     : c.editing && vesselId ? <p className="col-span-full -mt-1 text-[11px] text-muted">Pick or add the voyage so these dates are kept on the voyage and shared with every booking on it.</p> : null
   if (!c.editing) {
     return (
@@ -543,7 +546,6 @@ export function VesselVoyageF() {
           <Box label="POL ETA"><TextInput type="date" value={dateDraft.polEta} onChange={(e) => setDateDraft((d) => ({ ...d, polEta: e.target.value }))} /></Box>
           <Box label="POL ETD"><TextInput type="date" value={dateDraft.polEtd} onChange={(e) => setDateDraft((d) => ({ ...d, polEtd: e.target.value }))} /></Box>
           <Box label="POD ETA"><TextInput type="date" value={dateDraft.podEta} onChange={(e) => setDateDraft((d) => ({ ...d, podEta: e.target.value }))} /></Box>
-          {datesChanged && rksOnly && <p className="bk-note col-span-full" role="status">Press Save: you will see which bookings on this voyage move, and be asked where the new dates came from.</p>}
           {datesChanged && !rksOnly && <div className="col-span-full"><Button size="sm" disabled={dateBusy} onClick={() => void saveDates()}>{dateBusy ? 'Saving…' : 'Save dates to the voyage'}</Button></div>}
         </>
       ) : (
