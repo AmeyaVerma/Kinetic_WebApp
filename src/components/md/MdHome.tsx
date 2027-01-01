@@ -113,10 +113,10 @@ export function MdHome({ err, ready, live, all, free, owed, collected }: { err: 
             : !asks.length ? <MdNote>No proforma waits for you.</MdNote>
               : <Few rows={asks} draw={(r) => <AskRow key={r.id} r={r} out={out} />} />}
         </Card>
-        <Card title={<Counted n={missing?.length}>Sell/buy not put in yet</Counted>} right={<Link className="ops-link whitespace-nowrap" to="/freight?view=rates">Enter rates</Link>}>
+        <Card title={<Counted n={missing?.length}>Sell/buy not put in yet</Counted>} right={<Link className="ops-link whitespace-nowrap" to="/rates?view=missing">Enter rates</Link>}>
           {missing === undefined ? <MdWait /> : missing === null ? <MdNote bad>The rates could not be read just now. Reload to try again.</MdNote>
             : !missing.length ? <MdNote>Every open booking has its buy, sell and freight terms.</MdNote>
-              : <Few rows={missing} more="/freight?view=rates" draw={({ ship: s, gap }) => <MdRow key={s.id} to={`/freight/${s.id}`} title={`${s.ref} · ${mixOfShip(s)}`}
+              : <Few rows={missing} more="/rates?view=missing" draw={({ ship: s, gap }) => <MdRow key={s.id} to={`/freight/${s.id}`} title={`${s.ref} · ${mixOfShip(s)}`}
                 sub={`${s.pol || 'POL'} → ${s.pod_name}${s.stage === 'pipeline' ? (s.etd ? ` · sails ${shortDay(s.etd)}` : '') : s.eta ? ` · ${s.stage === 'ongoing' ? 'arrives' : 'arrived'} ${shortDay(s.stage === 'arrived' ? s.arrivedOn ?? s.eta : s.eta)}` : ''}`} end={<GapPills gap={gap} />} />} />}
         </Card>
         <Card className="md:max-xl:col-span-2" title={<Counted n={soa?.length}>SOA to settle</Counted>} right={<Link className="ops-link" to="/soa">Open SOA</Link>}>

@@ -12,6 +12,7 @@ add_tds_letter
 add_vendor
 admin_add_kyc_file
 admin_edit_purchase_invoice
+admin_figure_save
 admin_reset_mfa
 admin_set_kyc_contact
 admin_workbook_drop_column
@@ -251,6 +252,7 @@ push_unsubscribe
 put_back_record
 raise_document_invoice
 raise_ff_exception
+rates_fill
 readiness_checks
 reclose_booking
 record_bl_label

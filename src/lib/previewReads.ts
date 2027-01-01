@@ -46,7 +46,7 @@ export const PREVIEW_READS: ReadonlySet<string> = new Set((
   + 'rks_invoice_delete_preview rks_invoice_report rks_lane_memory rks_lane_memory_new rks_line_booking_no_used rks_mnr_boxes rks_mnr_do rks_mnr_repairs rks_morning_mine '
   + 'rks_my_passes rks_no_zoho_item rks_party_id_clash rks_pay_gaps rks_portal_bank rks_portal_detention rks_portal_documents rks_portal_hbl_drafts rks_portal_home '
   + 'rks_portal_invoices rks_portal_payable rks_portal_pdf_wanted rks_portal_sheet rks_portal_shipment rks_portal_shipments rks_portal_statement rks_previous_use_docs '
-  + 'line_over_payable rks_previous_uses rks_rates_missing rks_receipts_report rks_release_hold rks_salary_bank_lines rks_salary_bank_links rks_soa_counts rks_soa_home rks_soa_sheet '
+  + 'line_over_payable admin_figures_read rates_board rks_previous_uses rks_rates_missing rks_receipts_report rks_release_hold rks_salary_bank_lines rks_salary_bank_links rks_soa_counts rks_soa_home rks_soa_sheet '
   + 'rks_tax_invoice_check rks_today_items rks_unbilled sales_owners sales_yet_to_make search_bookings sign_in_end soa_agents_to_settle soa_carry_list soa_duplicates '
   + 'soa_exists soa_gb_preview soa_later_final soa_purchase_bills soa_year_statement_data staff_doc_asks staff_portal_owner_refs staff_portal_owners staff_portal_papers_held '
   + 'staff_terms_overview staff_terms_status statement_booking_flags statement_booking_view statement_get statement_incomplete statement_list system_check_line system_health '

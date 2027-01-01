@@ -136,8 +136,8 @@ export function openOf(d: CompanyFigures) {
 /* ── by customer, POL, line ── */
 export type By = 'customer' | 'pol' | 'pod' | 'line' | 'lane' | 'agent'
 export const BY: Record<By, { head: string; none: string }> = { customer: { head: 'Customer', none: 'Customer not set' }, pol: { head: 'POL', none: 'POL not set' }, pod: { head: 'POD', none: 'POD not set' }, line: { head: 'Line', none: 'Line not set' }, lane: { head: 'Lane', none: 'Ports not set' }, agent: { head: 'Agent', none: 'No agent' } }
-const tight = (s: string) => s.toUpperCase().replace(/\s*\([^)]*\)/g, '').replace(/[^A-Z0-9]/g, '')
-const shown = (s: string) => s.trim().replace(/\s*\([^)]*\)\s*$/, '')
+export const tight = (s: string) => s.toUpperCase().replace(/\s*\([^)]*\)/g, '').replace(/[^A-Z0-9]/g, '')
+export const shown = (s: string) => s.trim().replace(/\s*\([^)]*\)\s*$/, '')
 export const nameBy = (b: FBooking, by: By): string => (by === 'customer' ? (b.customer === '—' ? '' : b.customer) : by === 'line' ? b.line ?? '' : by === 'agent' ? b.agent ?? '' : by === 'pol' ? shown(b.pol) : by === 'pod' ? shown(b.pod) : b.pol || b.pod ? `${shown(b.pol) || 'POL'} → ${shown(b.pod) || 'POD'}` : '')
 export const keyBy = (b: FBooking, by: By): string => (by === 'customer' && b.cid ? b.cid : by === 'agent' && b.aid ? b.aid : tight(nameBy(b, by)) || '-')
 export interface Group extends Money3 { key: string; name: string; rows: FBooking[]; /** all of its TEUs, also of bookings that do not count */ teuAll: number; noRates: number }
