@@ -1,6 +1,6 @@
 # fr/030-free-days-on-draft (Fedrex): the free days on a proforma follow the container
 
-**Status: built, waits for approval.** Siddharth, 1 Jan 2027: "why does the invoice not show the free days? fix it".
+**Status: LIVE, 1 Jan 2027.** Siddharth, 1 Jan 2027: "why does the invoice not show the free days? fix it".
 
 ## Why
 A proforma keeps the free days its container had at the moment of saving. FPI/MSW26-27/0003 was saved in the three minutes the container stood at 0; the container went back to 10, the proforma did not, and saving it again kept the 0.

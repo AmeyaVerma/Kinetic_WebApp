@@ -1,6 +1,6 @@
 # fr/031-invoice-screen (Fedrex): an invoice opens on the invoice screen, as at RKS
 
-**Status: built, waits for approval.** Siddharth, 1 Jan 2027: "user should see the invoice screen just like rks, why does it straight away show the pdf and then the option to edit it? change it".
+**Status: LIVE, 1 Jan 2027.** Siddharth, 1 Jan 2027: "user should see the invoice screen just like rks, why does it straight away show the pdf and then the option to edit it? change it".
 
 ## What changed
 1. A draft proforma opens on its own screen with fields, charges and containers, ready to change, also right after the first save. "Save draft" is on once something changed.
