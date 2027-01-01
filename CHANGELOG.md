@@ -2,6 +2,18 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) RKS and Kinetic: who to call today
+
+Built in Kin/Rks Dev (`kr/145`). RKS and Kinetic, My page and Sales. Admins only.
+
+- **145** A card "Who to call today" under Sales and Master Tracker, and inside Sales. It learns from the bookings of the open company how often each customer ships, and lists the calls planned for today, who has gone quiet, who is due to book, and who shipped once or twice and has not come back for 45 days. Each row has the usual days, the last sailing, six months of sailings as dots, the lanes, the contact and the last remark.
+- "Done or later" saves a call, a text or another day in the person's own Sales list; a customer who is in no list yet is added to one. Spoken to in the last 7 days, or planned for a later day, is not listed.
+- It reads only. No rates or amounts.
+
+**Live steps:** SQL 4077, then the website.
+
+**Roll back:** revert the merge commit of `kr/145`, then `4077_undo.sql`.
+
 ## 1 Jan 2027: RKS and Kinetic: a vessel date changes for one booking or for all
 
 Built in Kin/Rks Dev (`kr/148`). RKS and Kinetic, freight and NVOCC.
