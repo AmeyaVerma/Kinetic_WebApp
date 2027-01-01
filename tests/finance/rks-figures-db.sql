@@ -11,19 +11,22 @@ end $$;
 do $$
 declare v_t uuid := (select id from public.tenants where name ilike 'rks%' limit 1); o jsonb; r jsonb; a numeric; b numeric; f text; n int; v_ff uuid; v_inv uuid; v_doc uuid;
 begin
-  -- the rule itself, on made-up bookings: Collect, Prepaid, and one with nothing to pay yet
+  -- the rule itself, on made-up bookings (4083): closed only, freight from the rates card, local = local sales less local purchases, whatever the freight terms
   perform pg_temp.become(current_setting('t.admin')::uuid), set_config('role', 'postgres', true), set_config('session_replication_role', 'replica', true);
   insert into public.ff_shipments (tenant_id, ref, mode, booking_type, mbl_freight_terms, number_of_containers, size_of_container, customer_name) values (v_t, 'ZZ-COLLECT', 'Sea FCL', 'Import', 'Collect', '2', '20GP', 'ZZ TEST') returning id into v_ff;
   insert into public.zoho_books_docs (tenant_id, kind, zoho_id, number, party_name, status, doc_date, currency, sub_total, total, balance, match_text, ff_shipment_id, match_state)
     values (v_t, 'bill', 'zzb1', 'ZZB1', 'LINE', 'open', current_date, 'INR', 700, 735, 735, 'SEA FREIGHT', v_ff, 'picked'), (v_t, 'bill', 'zzb2', 'ZZB2', 'LINE', 'open', current_date, 'INR', 100, 118, 118, 'TERMINAL HANDLING CHARGE', v_ff, 'picked');
-  if (select x.complete or x.missing <> array['Sales invoice'] or x.cost_inr <> 800 from public._rks_profit(v_t) x where x.booking_id = v_ff) then raise exception 'Collect without a sales invoice'; end if;
+  if (select x.complete or x.missing <> array['Booking not closed', 'Sell', 'Buy'] or x.cost_inr <> 800 from public._rks_profit(v_t) x where x.booking_id = v_ff) then raise exception 'Collect without a sales invoice'; end if;
   insert into public.invoices (tenant_id, series, type, doc_kind, status, made_in_erp, ff_shipment_id, party_name, invoice_date, currency, subtotal, tax_total, grand_total, total_inr, erp_ref)
     values (v_t, 'ZZ', 'AR', 'Proforma', 'Draft', true, v_ff, 'ZZ TEST', current_date, 'INR', 1000, 180, 1180, 1180, 'ZZPF1');
-  if (select x.profit_inr <> 200 or not x.complete or x.proforma_inr <> 1000 from public._rks_profit(v_t) x where x.booking_id = v_ff) then raise exception 'Collect: sales less line invoices, a proforma counts'; end if;
+  update public.ff_shipments set closed_at = now() where id = v_ff;
+  if (select x.profit_inr is not null or x.complete or x.missing <> array['Sell', 'Buy'] or x.proforma_inr <> 1000 from public._rks_profit(v_t) x where x.booking_id = v_ff) then raise exception 'closed without rates: in no figure'; end if;
   update public.ff_shipments set mbl_freight_terms = 'Prepaid' where id = v_ff;
-  if (select x.complete or x.missing <> array['Buy and sell'] from public._rks_profit(v_t) x where x.booking_id = v_ff) then raise exception 'Prepaid needs buy and sell'; end if;
+  if (select x.complete or x.missing <> array['Sell', 'Buy'] from public._rks_profit(v_t) x where x.booking_id = v_ff) then raise exception 'Prepaid needs buy and sell'; end if;
   insert into public.ff_agent_rates (tenant_id, ff_shipment_id, container_type, currency, buy_rate, sell_rate) values (v_t, v_ff, '20GP''', 'INR', 100, 150);
-  if (select x.profit_inr <> 2 * 50 + 1000 - 800 or not x.complete from public._rks_profit(v_t) x where x.booking_id = v_ff) then raise exception 'Prepaid: sell less buy, plus the other sales less the line invoices'; end if;
+  if (select x.profit_inr <> 2 * 50 + 1000 - 100 or x.freight_margin_inr <> 100 or not x.complete from public._rks_profit(v_t) x where x.booking_id = v_ff) then raise exception 'freight 100 + local 900: the line''s freight invoice is the buy and no local cost'; end if;
+  update public.ff_shipments set mbl_freight_terms = 'Collect' where id = v_ff;
+  if (select x.profit_inr <> 1000 from public._rks_profit(v_t) x where x.booking_id = v_ff) then raise exception 'Collect is counted the same way'; end if;
   perform set_config('session_replication_role', 'origin', true);
 
   -- a second copy: the same number, or the number as a word in the other's file name, or the same file; never two numbers that differ

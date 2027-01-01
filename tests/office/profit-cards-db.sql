@@ -17,6 +17,7 @@ select pg_temp.be('capt', 'rks');
 create temp table pc_ as select x.* from jsonb_to_recordset(pg_temp.pc() -> 'bookings') x(id uuid, ref text, nv boolean, sell numeric, buy numeric, sales numeric, bills numeric, freight numeric, gross numeric, complete boolean, billed boolean);
 select pg_temp.yes('RKS has bookings and no NVOCC one', count(*) > 0 and not bool_or(nv)) from pc_;
 select pg_temp.eq('gross as rks_booking_profit', (select count(*) from pc_ join public.rks_booking_profit() p on p.booking_id = pc_.id where p.complete is distinct from pc_.complete or p.complete and round(p.profit_inr, 2) is distinct from pc_.gross), 0::bigint);
+select pg_temp.eq('only closed bookings', (select count(*) from pc_ where id not in (select id from public.ff_shipments where closed_at is not null)), 0::bigint);
 select pg_temp.eq('sales less purchase is the gross', (select count(*) from pc_ where billed and abs(sales - bills - freight - gross) > 0.05), 0::bigint);
 select pg_temp.eq('no tax rate yet', pg_temp.pc() -> 'tax', 'null'::jsonb);
 select public.profit_tax_rate_set(2026, 25);
@@ -58,6 +59,8 @@ insert into k_ select 'nv', id, booking_ref from public.bookings b where tenant_
   and not exists (select 1 from public.booking_charges c where c.booking_id = b.id) and not exists (select 1 from public.kl_booking_slot_costs c where c.booking_id = b.id) and public._kl_nv_day(b) between '2026-04-01' and '2027-03-31' order by created_at desc limit 1;
 set local session_replication_role = replica;
 insert into public.booking_charges (booking_id, tenant_id, charge_name, type, amount, currency) values (pg_temp.id('nv'), pg_temp.co('kinetic'), 'OCEAN FREIGHT', 'sell', 50000, 'INR'), (pg_temp.id('nv'), pg_temp.co('kinetic'), 'THC', 'sell', 7000, 'INR'), (pg_temp.id('nv'), pg_temp.co('kinetic'), 'SLOT COST', 'buy', 30000, 'INR'), (pg_temp.id('nv'), pg_temp.co('kinetic'), 'THC', 'buy', 900, 'INR');
+insert into public.booking_milestones (booking_id, tenant_id, key, completed_at) values (pg_temp.id('nv'), pg_temp.co('kinetic'), 'lc_close', now());
+update public.ff_shipments set closed_at = now() where ref = 'KLF2627000006';
 set local session_replication_role = origin;
 select pg_temp.be('seema', 'kinetic');
 select pg_temp.yes('Kinetic has both parts', bool_or((x ->> 'nv')::boolean) and bool_or(not (x ->> 'nv')::boolean)) from jsonb_array_elements(pg_temp.pc() -> 'bookings') x;
