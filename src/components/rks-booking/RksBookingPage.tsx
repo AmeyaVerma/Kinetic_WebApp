@@ -29,7 +29,7 @@ import { BookingNotFound } from './BookingNotFound'
 import { ReadFailed } from '../ui/ReadFailed'
 import { BlTermsWarning } from './BlTermsWarning'
 import { OverviewGlance } from './OverviewGlance'
-import { useSailingDates } from './SailingDates'
+import { useSailingDates, voyageNow } from './SailingDates'
 import { fullyPaid, type Glance, type TabName } from '../../lib/bookingGlance'
 import { checklistFor, stateOf } from '../../lib/docChecklist'
 import { OverviewCards } from './OverviewCards'
@@ -202,13 +202,8 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
   const mayDates = datesOn && !slim && sea && edit.canEdit && !edit.editing
   const changeDates = async () => {
     const day = (x: unknown) => String(x ?? '').slice(0, 10)
-    let now = { polEta: day(f.polEta), polEtd: day(f.polEtd), podEta: day(f.podEta) }
-    if (f.voyageId) {
-      const { data } = await supabase.from('vessel_voyages').select('pol_eta, pol_etd, pod_eta').eq('id', f.voyageId).maybeSingle()
-      const v = data as { pol_eta: string | null; pol_etd: string | null; pod_eta: string | null } | null
-      if (v) now = { polEta: day(v.pol_eta), polEtd: day(v.pol_etd), podEta: day(v.pod_eta) }
-    }
-    const moved = await sailing.askSailing({ voyageId: f.voyageId ?? null, voyageName: [f.vesselName, f.voyageNo].filter(Boolean).join(' '), ff: f.dbId ? { id: f.dbId, ref: f.ref } : null, now })
+    const now = { polEta: day(f.polEta), polEtd: day(f.polEtd), podEta: day(f.podEta) }
+    const moved = await sailing.askSailing({ voyageId: f.voyageId ?? null, voyageName: [f.vesselName, f.voyageNo].filter(Boolean).join(' '), ff: f.dbId ? { id: f.dbId, ref: f.ref } : null, now, onVoyage: f.voyageId ? await voyageNow(f.voyageId) : null })
     if (moved !== null) await fetchFfShipments()
   }
   const have = (slot: 'MBL' | 'HBL') => !!docCount.files && stateOf(slot, docCount.files) !== 'Missing'

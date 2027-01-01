@@ -112,7 +112,7 @@ update ff_shipments set voyage_id = '00000000-0000-4000-8000-0000000c6002', lc_c
 set local session_replication_role = origin;
 select pg_temp.me('chi');
 select pg_temp.is('the window names the freight and both NVOCC bookings', (select string_agg(coalesce(booking_type, '') , '; ' order by booking_type) from voyage_moves('00000000-0000-4000-8000-0000000c6002') where follows), 'Import; NVOCC Export; NVOCC Export, vessel 1 of 2');
-select pg_temp.t('chi', 'no source, nothing saved', $$select change_sailing_dates('00000000-0000-4000-8000-0000000c6002', null, null, current_date + 7, current_date + 22, null, ' ')$$, 'came from');
+-- SQL 4076: where the dates came from is no longer asked
 select pg_temp.is('all three move', change_sailing_dates('00000000-0000-4000-8000-0000000c6002', null, null, current_date + 7, current_date + 22, jsonb_build_object('pol_eta', null, 'pol_etd', current_date + 5, 'pod_eta', current_date + 20), 'Email from the line', 'mail of today')::text, '3');
 select pg_temp.t('chi', 'a second person with the old window is refused', $$select change_sailing_dates('00000000-0000-4000-8000-0000000c6002', null, null, current_date + 8, current_date + 23, jsonb_build_object('pol_eta', null, 'pol_etd', current_date + 5, 'pod_eta', current_date + 20), 'Email from the line')$$, 'Someone changed');
 select pg_temp.t('chi', 'ETA before ETD is refused', $$select change_sailing_dates('00000000-0000-4000-8000-0000000c6002', null, null, current_date + 30, current_date + 23, null, 'Email from the line')$$, 'before');

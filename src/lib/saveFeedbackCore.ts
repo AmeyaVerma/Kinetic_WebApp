@@ -10,6 +10,8 @@
  * "saved", or "failed" with the first reason. A press that writes nothing (a missing field stopped it) shows nothing.
  */
 
+import { PREVIEW_READS } from './previewReads.ts'
+
 export const ARM_MS = 8000
 export const QUIET_MS = 450
 
@@ -40,6 +42,9 @@ export function isWriteRequest(url: string, method: string | undefined): boolean
   const m = (method ?? 'GET').toUpperCase()
   if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return false
   if (url.includes('/auth/v1/') || url.includes('/rest/v1/client_errors')) return false
+  // a database function that only reads is no save: what the screen asks before the person has chosen must not say Saved (kr/148)
+  const fn = /\/rest\/v1\/rpc\/(\w+)/.exec(url)?.[1]
+  if (fn && PREVIEW_READS.has(fn)) return false
   return url.includes('/rest/v1/') || url.includes('/storage/v1/') || url.includes('/functions/v1/')
 }
 
