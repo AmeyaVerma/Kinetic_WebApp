@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 2 Jan 2027: Kinetic: Invoicing reports follow the NVOCC amounts tick
+
+Built in Kin/Rks Dev (`kr/152`).
+
+- **152** Invoicing > Reports and what customers owe leave out NVOCC for people without the NVOCC amounts tick, as the invoice list does, and say so. Admins and Accounts see everything as before. RKS is the same as before.
+
+**Live steps:** SQL 4080, then the website.
+
+**Roll back:** revert the merge commit of `kr/152`, then `4080_undo.sql`.
+
 ## 2 Jan 2027: Shared sign-in settings are saved by an Admin of RKS or Kinetic
 
 Built in Kin/Rks Dev (`kr/151`).
