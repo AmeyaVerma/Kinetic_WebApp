@@ -438,7 +438,7 @@ function IssueWindow({ kind, shipment, nv, onClose, onIssued }: { kind: DocKind;
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3">
           <div className="min-w-0 text-xs">
             {kyc?.blocked && <div className="mb-1.5"><KycBlockedLine partyId={kyc.partyId} partyName={kyc.partyName} status={kyc.status} missing={kyc.missing} what="Issuing documents on this booking is" /></div>}
-            {!!toBooking?.says.length && <p role="status" data-testid="notice-to-booking" className="mb-1 text-heading">Issuing also changes the booking: {toBooking.says.join(', ')}.{shipment.voyageId && Object.keys(toBooking.dates).length > 0 ? ' The date goes to the voyage, so its other bookings follow.' : ''}</p>}
+            {!!toBooking?.says.length && <p role="status" data-testid="notice-to-booking" className="mb-1 text-heading">Issuing also changes the booking: {toBooking.says.join(', ')}.{shipment.voyageId && Object.keys(toBooking.dates).length > 0 ? (datesOn ? ' If other bookings are on this vessel, you are asked whether they change too.' : ' The date goes to the voyage, so its other bookings follow.') : ''}</p>}
             {notes.length > 0 && <p role="status" data-testid="doc-notes" className="mb-1 text-amber-800 dark:text-amber-200">{notes.join(' ')}</p>}
             {missing.length > 0 ? <p className="text-accent-coral">Cannot issue yet. Missing: {missing.join(', ')}.</p> : <p className="text-muted">Issuing locks this version in the slot.{signs ? ' Our sign and stamp go on when it is issued.' : ' Neither document is signed; both say so.'}</p>}
             {err && <p className="mt-1 text-accent-coral">{err}</p>}
