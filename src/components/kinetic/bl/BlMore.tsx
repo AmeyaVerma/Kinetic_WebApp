@@ -20,21 +20,22 @@ import { openInTab } from '../../../lib/openFile'
 import { signedBl } from './blSignature'
 import type { OurSignature } from './OurSignature'
 import { BlPop } from './parts'
+import { BlCorrectButtons, BlCorrectionList, type BlFinal } from './BlCorrect'
 
 const SigningPanel = lazy(() => import('../../booking/SigningPanel').then((m) => ({ default: m.SigningPanel })))
 type What = 'master' | 'split' | 'history' | 'amend' | 'sign'
 const NAME: Record<string, string> = { consignor: 'Shipper', consignee: 'Consignee', notifyAddress: 'Notify party', vesselVoyage: 'Vessel and voyage', portOfLoading: 'Port of loading', portOfDischarge: 'Port of discharge', portOfReceipt: 'Port of receipt', finalPort: 'Final port of delivery', preCarriage: 'Pre-carriage', transhipment: 'Transhipment', deliveryAgent: 'Delivery agent', shippedOnBoard: 'Shipped on board', description: 'Description of goods', boxes: 'Containers', grossWeight: 'Gross weight', netWeight: 'Net weight', measurement: 'Measurement' }
 
 /** Everything about a BL that is not needed every time. */
-export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite, blocked, checks, days, podIsOurs, onChanged, onReissue, onAddMaster, onBoxes, ours, onSend }: {
+export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite, blocked, checks, days, podIsOurs, onChanged, onReissue, onAddMaster, onBoxes, ours, onSend, final }: {
   booking: Booking; row: KlBlRow; all: KlBlRow[]; snapshot: BlSnapshot | null; versions: BlVersion[]; admin: boolean; canWrite: boolean; blocked: boolean; checks: BlChecks | null; /** the days the containers moved */ days: BoxDays[]; /** we are the agent at the port of discharge ourselves */ podIsOurs: boolean
-  onChanged: () => Promise<void>; onReissue: (id: string) => Promise<void>; onAddMaster: () => void; /** print only these containers on this BL */ onBoxes: (nos: string[]) => void; /** our signature goes on with the approval; null: with the PIN, as before */ ours: OurSignature | null; /** a copy signed here goes to the customer (SQL 3820) */ onSend?: (blob: Blob, name: string) => Promise<string | null>
+  onChanged: () => Promise<void>; onReissue: (id: string) => Promise<void>; onAddMaster: () => void; /** print only these containers on this BL */ onBoxes: (nos: string[]) => void; /** our signature goes on with the approval; null: with the PIN, as before */ ours: OurSignature | null; /** a copy signed here goes to the customer (SQL 3820) */ onSend?: (blob: Blob, name: string) => Promise<string | null>; /** SQL 4074: a House BL that changes only by a correction; null: a Master BL, or not read */ final: BlFinal | null
 }) {
   const [what, setWhat] = useState<What | null>(null), [err, setErr] = useState(''), [say, setSay] = useState(''), [scan, setScan] = useState(false)
   const issued = row.status === 'Issued' || row.status === 'Released', master = all.find((b) => b.role === 'Master' && b.status !== 'Cancelled')
   const give = async (make: () => Promise<Blob>, name: string) => { setErr(''); try { downloadPdf(await make(), name) } catch { setErr('The file could not be made just now. Try again.') } }
   const openFile = async (v: BlVersion) => {
-    if (ours?.state === 'on' && v.id === versions[0]?.id) { // the copy it was issued as: with our signature
+    if (issued && ours?.state === 'on' && v.id === versions[0]?.id) { // the copy it was issued as: with our signature
       let why = ''
       const ok = await openInTab(async () => { const r = await signedBl(row.id); if ('blob' in r) return URL.createObjectURL(r.blob); why = r.why; return null })
       if (ok) return
@@ -60,7 +61,8 @@ export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite,
         {b('Container split', () => setWhat('split'))}
         {b('Attach sheet', () => void give(() => pdf(<ContainerAttachSheet snapshot={snapshot!} />).toBlob(), `${row.bl_number}_CONTAINER_SHEET.pdf`), !snapshot?.containers.length, 'No containers on this BL yet')}
         {b('Backside', () => void give(() => klBacksideBlob(snapshot?.backside), `${row.bl_number}_BACKSIDE.pdf`))}
-        {issued && b('Amendments', () => setWhat('amend'))}
+        {issued && !final && b('Amendments', () => setWhat('amend'))}
+        {final && canWrite && <BlCorrectButtons row={row} s={final} admin={admin} onDone={async (t) => { setSay(t); await onChanged() }} />}
         {admin && row.bl_type !== 'Draft' && b('Signing', () => setWhat('sign'), !issued, ours ? 'Opens once the BL is issued' : 'The BL is signed once it is issued')}
         {b(`History (${versions.length})`, () => setWhat('history'))}
       </div>
@@ -74,8 +76,8 @@ export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite,
           : canWrite && <button type="button" className="blm-btn" disabled={blocked} onClick={() => { setWhat(null); onAddMaster() }}>Add a Master BL</button>}</div>}
       </BlPop>
       <BlPop open={what === 'split'} onClose={() => { setWhat(null); void onChanged() }} wide title="Container split" subtitle="Which of the booking's containers belong to this BL"
-        footer={canWrite && !issued ? <button type="button" className="blm-btn is-main" onClick={() => void onlyThese()}>Print only these on this BL</button> : undefined}>
-        <BlContainerSplit booking={booking} blId={row.id} blRole={row.role} disabled={!canWrite || issued} />
+        footer={canWrite && !issued && !final?.final ? <button type="button" className="blm-btn is-main" onClick={() => void onlyThese()}>Print only these on this BL</button> : undefined}>
+        <BlContainerSplit booking={booking} blId={row.id} blRole={row.role} disabled={!canWrite || issued || !!final?.final} />
         {err && <p role="alert" className="mt-3 text-[13.5px] text-danger">{err}</p>}
       </BlPop>
       <BlPop open={what === 'history'} onClose={() => setWhat(null)} wide title={`History of ${row.bl_number ?? 'this BL'}`}>
@@ -83,6 +85,7 @@ export function BlMore({ booking, row, all, snapshot, versions, admin, canWrite,
         {versions.length === 0 ? <p className="text-[13.5px] text-text-muted">None yet. Every issued copy is kept here.</p>
           : <table className="w-full text-[13.5px]"><thead><tr className="text-left text-text-muted"><th scope="col" className="py-1 font-medium">Copy</th><th scope="col" className="py-1 font-medium">Made</th><th scope="col"><span className="sr-only">Open</span></th></tr></thead>
             <tbody>{versions.map((v) => <tr key={v.id} className="border-t border-border"><td className="py-2">{v.version}</td><td>{fmtDateTime(v.generated_at)}</td><td className="text-right"><button type="button" className="blm-link" aria-label={`Open copy ${v.version}`} onClick={() => void openFile(v)}>Open</button></td></tr>)}</tbody></table>}
+        {final && <BlCorrectionList list={final.list} />}
         <h4 className="mb-2 mt-5 text-[13.5px] font-semibold text-text">Typed on this BL</h4>
         {by.length === 0 ? <p className="text-[13.5px] text-text-muted">Nothing. It prints from the booking.</p>
           : <table className="w-full text-[13.5px]"><thead><tr className="text-left text-text-muted"><th scope="col" className="py-1 font-medium">Box</th><th scope="col" className="py-1 font-medium">Last changed by</th><th scope="col" className="py-1 font-medium">When</th></tr></thead>
@@ -140,7 +143,7 @@ function AfterIssue({ row, booking, checks, admin, sailed, canWrite, onChanged }
         <div className="space-y-2 text-[14px] text-text-2" data-testid="after-issue">
           {ask === 'release' && <><p>{row.bl_type} BL for <b className="text-text">{booking.bookingPartyName || 'the customer'}</b>, {booking.id}. It means the BL has been handed over.</p><p>{money}</p>
             {early && <p className="blm-warn">The ship has not sailed yet: ETD {fmtDay(etd)}.</p>}
-            <p>A released BL cannot be set back here.</p></>}
+            <p>Only an Admin can take a release back.</p></>}
           {ask === 'back' && <><p>Count the paper originals first: 3 of 3, for <b className="text-text">{booking.bookingPartyName || 'the customer'}</b>, {booking.id}.</p><p>{booking.direction === 'Import' ? 'With this mark the DO may go out.' : 'With this mark the surrender may be sent to the agent.'}</p></>}
           {ask === 'notback' && <p>The mark goes away, and the DO waits for the originals again.</p>}
         </div>

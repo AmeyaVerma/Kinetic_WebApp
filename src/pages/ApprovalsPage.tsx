@@ -673,6 +673,7 @@ function ApprovalRow({
             )
           })()}
           {a.entityType === 'bl_draft_to_real' && a.bookingId && <p className="mt-2 text-[13px]"><Link className="font-semibold text-link underline" to={`/nvocc/${encodeURIComponent(a.bookingId)}/bl/${a.entityId}`}>Open the BL</Link>{signs && a.status === 'Pending' && <span className="text-text-2"> · Approving a House BL puts our signature on it.</span>}</p>}
+          {a.entityType === 'amendment_request' && a.bookingId && typeof pl.blId === 'string' && 'to_correct' in pl && <p className="mt-2 text-[13px]"><Link className="font-semibold text-link underline" to={`/nvocc/${encodeURIComponent(a.bookingId)}/bl/${pl.blId}`}>Open the BL</Link>{a.status === 'Pending' && <span className="text-text-2"> · Approving opens the BL again under the same number, with the USD 250 charge.</span>}</p>}
           {agentMove && <MoveAsk payload={pl} />}
           {agentAsk && <AgentBookingAsk requestId={agentAsk} agent={String(pl.agent ?? '')} canPick={a.status === 'Pending' && realAdmin} onReady={setCustomerSet} />}
           {a.payload && !agentAsk && !agentMove && a.entityType !== 'bl_draft_to_real' && a.entityType !== 'booking_reuse' && a.entityType !== 'booking_change' && !isMasterChange(a.payload) && (

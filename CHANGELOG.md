@@ -2,6 +2,20 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 1 Jan 2027: Kinetic NVOCC: House BL corrections, USD 250
+
+Built in Kin/Rks Dev (`kr/146`). Kinetic NVOCC only.
+
+- **146** A House BL that the customer has confirmed, or that is issued, no longer changes. "Correct this BL" asks an Admin; approved, it opens again under the same number and USD 250 BL amendment charges have to be on an invoice, and paid, before it is issued again (an Admin can pass the payment with a reason, as before). The invoice offers the charge. A draft confirmed before its seals and weights are filled in is not locked yet.
+- An Admin can cancel a House BL, or take back a release made by mistake, with a reason. All 3 originals have to be back for a correction or a cancellation. Every correction is listed under History.
+- The shipped on board date and the date of issue are always the ETD at the port of loading; they are not typed on the BL any more.
+- Two House BLs with the same containers cannot both be issued, unless the container is shared by weight.
+- On the BL: GROSS WT instead of WT beside each container, and PER CONTAINER instead of PER TANK in the free days clause (tank containers keep PER TANK).
+
+**Live steps:** SQL 4074, then the website.
+
+**Roll back:** revert the merge commit of `kr/146`, then `4074_undo.sql`.
+
 ## 1 Jan 2027: RKS and Kinetic: every paper in the invoice's look
 
 Built in Kin/Rks Dev (`kr/144`). RKS and Kinetic.

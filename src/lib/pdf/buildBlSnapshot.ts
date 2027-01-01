@@ -161,11 +161,12 @@ export function buildBlSnapshot({
       consignee: partyBlock(consignee, addr(consignee)),
       notifyAddress: partyBlock(notify, addr(notify)),
       // 21 Dec, his pick: the Freight Payable at box becomes Shipped on Board Date.
-      shippedOnBoardDate: fmtDate(booking.shippedOnBoard),
+      // 30 Dec: the shipped on board date and the date of issue are always the ETD at the port of loading.
+      shippedOnBoardDate: fmtDate(booking.etd?.slice(0, 10)),
       // Kinetic's BLs leave Mode / Means of Transport empty.
       modeOfTransport: '',
       // The place prints from the draft on, as on Kinetic's draft BLs. The date of issue is the shipped on board date: any BL but a Draft shows it as soon as it is known.
-      placeAndDateOfIssue: [kinetic.polInIndia ? 'MUMBAI' : placeOf(booking.pol) || company.place_of_issue, issuedAt || blType !== 'Draft' ? fmtDate(booking.shippedOnBoard || issuedAt) : '']
+      placeAndDateOfIssue: [kinetic.polInIndia ? 'MUMBAI' : placeOf(booking.pol) || company.place_of_issue, issuedAt || blType !== 'Draft' ? fmtDate(booking.etd?.slice(0, 10) || issuedAt) : '']
         .filter(Boolean)
         .join(' '),
       kl: klCargo({
