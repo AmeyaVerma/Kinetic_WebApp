@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) RKS and Kinetic: a vessel date changes for one booking or for all
+## 1 Jan 2027: RKS and Kinetic: a vessel date changes for one booking or for all
 
 Built in Kin/Rks Dev (`kr/148`). RKS and Kinetic, freight and NVOCC.
 
