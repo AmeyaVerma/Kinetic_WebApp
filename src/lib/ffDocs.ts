@@ -6,7 +6,7 @@ import { docsMissingChanged } from './docsMissing'
 import { useAuthStore } from '../store/useAuthStore'
 import { fmtDate, fmtDateTime } from './dates'
 import { amountInWords, money } from './invoiceCalc'
-import { companyKindFrom, ffRulesOn } from './company'
+import { companyKindFrom, ffRulesOn, isRksCompany } from './company'
 import { featureOn } from './features'
 import { freightFromSell, type CertLine, type SellRow } from './docFiling'
 import { boxSize, containersHeading, rateWords, fmt3, totalsOf } from './ffDocMath'
@@ -417,7 +417,8 @@ export async function buildFcPayload(f: FfShipment): Promise<Omit<FcPayload, 'nu
     containers: cs,
     containers_heading: containersHeading(cs),
     freight,
-    terms: f.mblFreightTerms || f.hblFreightTerms || '',
+    // siddharth, 1 Jan 2027: a freight certificate goes by the House BL only; the line's terms on the MBL are never used here
+    terms: f.hblFreightTerms || '',
     currency: 'USD', words: rateWords(freight, amountInWords),
   }
 }
@@ -471,7 +472,7 @@ export async function renderPdf(kind: DocKind, payload: CanPayload | FcPayload |
     const { withRepeatedHeadings } = await import('./pdf/templates/docKit')
     return withRepeatedHeadings((lay) => pdf(createElement(CanDocument, { p: payload as CanPayload, f: fonts, logo: logoUrl, lay }) as never).toBlob())
   }
-  if (kind === 'FREIGHT_CERT') return pdf(createElement(FreightCertDocument, { p: payload as FcPayload, f: fonts, logo: logoUrl, sign }) as never).toBlob()
+  if (kind === 'FREIGHT_CERT') return pdf(createElement(FreightCertDocument, { p: payload as FcPayload, f: fonts, logo: logoUrl, sign, plain: isRksCompany() }) as never).toBlob()
   const { specOfGeneric } = await import('./docSpec')
   return pdf(createElement(GenericDocument, { spec: specOfGeneric(payload as GenPayload), f: fonts, logo: logoUrl }) as never).toBlob()
 }
