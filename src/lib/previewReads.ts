@@ -8,7 +8,7 @@ export const PREVIEW_READS: ReadonlySet<string> = new Set((
   + 'agent_invoices agent_papers_company agent_rates_context agent_report_money agent_soa_month agent_soa_month_total agent_staff_logins agent_staff_overview approval_matrix '
   + 'auth_tenant_id bank_booking_search bank_for_documents bank_invoice_search bank_line_for_utr bank_lines_for_invoice bank_links_for_booking bank_match_state bank_open_docs '
   + 'bin_list bl_sign_problem booking_close_blockers booking_issue_problem booking_reuse_blockers can can_see_access_overview cash_problem cfs_advances_left cfs_bank_feed_info '
-  + 'cfs_form16a_list cfs_profit_cards '
+  + 'cfs_form16a_list cfs_profit_cards cfs_storage_till '
   + 'cfs_bank_free cfs_master_uses cfs_out_check cfs_people cfs_people_logins cfs_person_grants cfs_print_bank chooser_companies chooser_stats company_logos customer_credit '
   + 'customer_overdue customer_overdue_flag data_use_needed do_check doc_drop_find docs_required_get dsr_arrival_customers dsr_arrival_sheet dsr_customer_sheet dsr_export_rows '
   + 'dsr_import_rows dsr_sheet_customers ff_booking_money ff_cert_freight ff_discount_reference ff_doc_number_preview ff_docs_missing ff_docs_never ff_duplicate_ref '

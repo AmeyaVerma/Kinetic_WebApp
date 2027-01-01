@@ -1,0 +1,8 @@
+-- Read only. Every row must say true.
+select 'a second storage paper is checked' what, count(*) = 1 ok from pg_trigger where tgrelid = 'public.cfs_invoice_containers'::regclass and tgname = 'cfs_storage_follows' and tgenabled = 'O'
+union all select 'a restored draft is checked', count(*) = 1 from pg_trigger where tgrelid = 'public.cfs_invoices'::regclass and tgname = 'cfs_invoices_storage_restore' and tgenabled = 'O'
+union all select 'signed-in people can ask for the paid till date, nobody else', has_function_privilege('authenticated', 'public.cfs_storage_till(uuid)', 'execute') and not has_function_privilege('anon', 'public.cfs_storage_till(uuid)', 'execute')
+union all select 'nobody calls the inner functions directly', not bool_or(has_function_privilege(r, f, 'execute')) from unnest(array['anon', 'authenticated']) r, unnest(array['public._cfs_inv_open(public.cfs_invoices)', 'public._cfs_storage_charged(public.cfs_invoice_containers)', 'public.cfs_storage_follows()', 'public.cfs_storage_on_restore()']) f
+union all select 'no storage day is on two invoices', not exists (select 1 from public.cfs_invoice_containers a join public.cfs_invoice_containers b on b.container_id = a.container_id and b.id > a.id join public.cfs_invoices i on i.id = a.invoice_id join public.cfs_invoices k on k.id = b.invoice_id
+  where i.deleted_at is null and k.deleted_at is null and i.status <> 'cancelled' and k.status <> 'cancelled' and a.paid_days > 0 and b.paid_days > 0 and a.storage_from <= b.storage_to and b.storage_from <= a.storage_to)
+union all select 'it is marked as run', exists (select 1 from public._functions_before where migration = 3926 and signature = '(done)');
