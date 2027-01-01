@@ -1,7 +1,7 @@
 import { LiquidBack } from '../ui/Liquid'
 import './mylists.css'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronRight, ContactRound, FileSpreadsheet, PhoneCall, Plus, Table2, Users } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ChevronRight, ContactRound, FileSpreadsheet, Plus, Table2, Users } from 'lucide-react'
 import { Card } from '../ui/Card'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
@@ -9,13 +9,18 @@ import { TextInput } from '../ui/Field'
 import { Skeleton } from '../ui/Skeleton'
 import { useUndo } from '../ui/UndoBar'
 import { toastError, toastOk } from '../ui/Toast'
-import { addList, ago, callDue, hide, importCustomers, importSheet, loadCustomers, loadLists, loadShared, loadTheirs, saveList, type Customer, type MyList, type Shared, type Theirs } from '../../lib/myLists'
+import { addList, ago, callDue, hide, importCustomers, importSheet, loadCustomers, loadLists, loadShared, loadShippers, loadTheirs, saveList, today, type Customer, type MyList, type Shared, type Theirs } from '../../lib/myLists'
 import { readSheets, toCustomers } from '../../lib/myListSheets'
 import { SalesList } from './SalesList'
 import { TrackerSheet } from './TrackerSheet'
 import { TrackerContacts } from './TrackerContacts'
 import { rolesOf } from '../../lib/trackerDirectory'
 import { useFresh } from './useFresh'
+import { WhoToCall } from './WhoToCall'
+import { turns, type Shipper } from '../../lib/whoToCall'
+import { useIsAdminView } from '../ui/AdminOnlyTag'
+import { useCompanyKind } from '../../lib/company'
+import { useAuthStore } from '../../store/useAuthStore'
 
 /** The Master Tracker's own first page: every line and agent of its sheets with contacts, offices and ports. */
 const CONTACTS = 'contacts'
@@ -26,20 +31,24 @@ export function MyLists({ place, go }: { place: Place; go: (p: Partial<Place>) =
   const [lists, setLists] = useState<MyList[] | null>(null), [customers, setCustomers] = useState<Customer[]>([]), [err, setErr] = useState('')
   const [edit, setEdit] = useState<MyList | 'Sales' | 'Tracker' | null>(null), [busy, setBusy] = useState('')
   const [shared, setShared] = useState<Shared[]>([]), [theirs, setTheirs] = useState<Theirs>({})
+  const [shippers, setShippers] = useState<Shipper[]>([]), admin = useIsAdminView(), kind = useCompanyKind(), company = useAuthStore((s) => s.activeCompanyId)
   const file = useRef<HTMLInputElement>(null)
   const load = useCallback(async () => {
-    const [l, c, s, t] = await Promise.all([loadLists(), loadCustomers(), loadShared(), loadTheirs()])
+    const [l, c, s, t, w] = await Promise.all([loadLists(), loadCustomers(), loadShared(), loadTheirs(), admin && kind !== 'fedrex' ? loadShippers() : []])
     const bad = (l.error ?? c.error)?.message ?? ''
-    setErr(bad); setShared(s); setTheirs(t)
+    setErr(bad); setShared(s); setTheirs(t); setShippers(w)
     if (bad) setLists((x) => x ?? []); else { setLists(l.data); setCustomers(c.data) }
-  }, [])
+    // the customers are those of the open company
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [admin, kind, company])
   useEffect(() => { void load() }, [load])
   useFresh(!!shared.length, () => { if (!busy) void load() })
 
   const sales = (lists ?? []).filter((l) => l.section === 'Sales'), sheets = (lists ?? []).filter((l) => l.section === 'Tracker')
   const people = sheets.some((s) => rolesOf(s.columns ?? [])) // a sheet of lines or agents with their contacts
   const of = (id: string) => customers.filter((c) => c.list_id === id)
-  const shown = customers.filter((c) => sales.some((l) => l.id === c.list_id)), due = shown.filter(callDue).sort((a, b) => (a.next_call ?? '').localeCompare(b.next_call ?? ''))
+  const shown = useMemo(() => customers.filter((c) => (lists ?? []).some((l) => l.section === 'Sales' && l.id === c.list_id)), [customers, lists])
+  const who = useMemo(() => turns(shippers, shown, today()), [shippers, shown])
   const open = (lists ?? []).find((l) => l.id === place.list)
 
   const bring = async (f: File) => {
@@ -70,6 +79,7 @@ export function MyLists({ place, go }: { place: Place; go: (p: Partial<Place>) =
   const picker = <input ref={file} type="file" accept=".xlsx" className="hidden" data-testid="tracker-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void bring(f) }} />
   const importButton = (words = 'Import Excel') => <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => file.current?.click()}><FileSpreadsheet size={15} aria-hidden="true" /> {busy || words}</Button>
   const both = shared.length ? <span className="mls-badge mls-c0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[13px] font-semibold" data-testid="shared-with"><Users size={13} aria-hidden="true" />Shared with {shared.map((s) => s.name).join(', ')}</span> : null
+  const calls = (!!shippers.length || !!who.length) && <WhoToCall who={who} sales={sales} theirs={theirs} open={(list, customer) => go({ section: 'sales', list, customer })} reload={load} />
   const box = edit && <ListBox at={edit} next={edit === 'Sales' ? sales.length : sheets.length} onClose={() => setEdit(null)} onDone={async (id) => { setEdit(null); await load(); if (id) go({ list: id, customer: '' }) }} />
   if (err && !lists?.length) return <Card className="mb-4 p-5"><p role="alert" className="text-fs-body text-danger">Your lists could not be read: {err}</p><Button size="sm" variant="secondary" className="mt-3" onClick={() => void load()}>Try again</Button></Card>
   if (!lists) return <div className="mb-4 grid gap-4 md:grid-cols-2"><Skeleton className="h-32 w-full" /><Skeleton className="h-32 w-full" /></div>
@@ -78,11 +88,12 @@ export function MyLists({ place, go }: { place: Place; go: (p: Partial<Place>) =
     <section aria-label="My lists" className="mb-5" data-testid="my-lists">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><span className="flex flex-wrap items-center gap-2.5"><h2 className="text-fs-section font-semibold text-text">Lists</h2>{both}</span>{importButton()}</div>
       <div className="grid items-stretch gap-4 md:grid-cols-2">
-        <Tile name="Sales" icon={Users} testid="tile-sales" onOpen={() => go({ section: 'sales' })} figures={<><Big n={sales.length} w={sales.length === 1 ? 'list' : 'lists'} /><Big n={shown.length} w={shown.length === 1 ? 'customer' : 'customers'} /><Big n={due.length} w="to call today" /></>}
+        <Tile name="Sales" icon={Users} testid="tile-sales" onOpen={() => go({ section: 'sales' })} figures={<><Big n={sales.length} w={sales.length === 1 ? 'list' : 'lists'} /><Big n={shown.length} w={shown.length === 1 ? 'customer' : 'customers'} /><Big n={who.filter((w) => w.why !== 'once').length} w="to call today" /></>}
           items={sales.map((l) => ({ id: l.id, name: l.name, n: of(l.id).length }))} pick={(list) => go({ section: 'sales', list })} empty="No list yet" />
         <Tile name="Master Tracker" icon={Table2} second testid="tile-tracker" onOpen={() => go({ section: 'tracker', list: people ? CONTACTS : (sheets[0]?.id ?? '') })} figures={<Big n={sheets.length} w={sheets.length === 1 ? 'sheet' : 'sheets'} />}
           items={[...(people ? [{ id: CONTACTS, name: 'Contacts and ports' }] : []), ...sheets.map((s) => ({ id: s.id, name: s.name }))]} pick={(list) => go({ section: 'tracker', list })} empty="No sheet yet" />
       </div>
+      {calls && <div className="mt-4">{calls}</div>}
       {picker}
     </section>
   )
@@ -121,19 +132,7 @@ export function MyLists({ place, go }: { place: Place; go: (p: Partial<Place>) =
   return (
     <section aria-label="Sales" data-testid="my-sales">
       {crumb}{box}
-      {!!due.length && (
-        <Card className="mb-4 overflow-hidden" data-testid="call-today">
-          <div className="flex items-center gap-2 px-5 pb-2 pt-4"><PhoneCall size={16} className="text-accent" aria-hidden="true" /><h2 className="text-fs-section font-semibold text-text">To call today</h2><span className="rounded-full bg-accent px-2 text-[12px] font-semibold leading-5 text-accent-ink">{due.length}</span></div>
-          <ul className="divide-y divide-row-line">
-            {due.slice(0, 6).map((c) => { const l = sales.find((x) => x.id === c.list_id)!; return (
-              <li key={c.id} className={`mls-c${l.colour}`}><button type="button" onClick={() => go({ list: l.id, customer: c.id })} className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2.5 text-left hover:bg-surface-head">
-                <span className="mls-dot h-2.5 w-2.5 rounded-full" aria-hidden="true" /><span className="font-semibold text-text">{c.company}</span><span className="text-fs-table text-text-muted">{l.name}</span>
-                <span className="ml-auto text-fs-table text-text-muted">{c.people[0]?.phone ?? ''}</span><span className={`text-fs-table font-medium ${c.next_call! < new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) ? 'text-danger' : 'text-accent'}`}>{ago(c.next_call!) === 'today' ? 'Today' : `Due ${ago(c.next_call!)}`}</span>
-              </button></li>) })}
-          </ul>
-          {due.length > 6 && <p className="px-5 pb-3 pt-2 text-fs-table text-text-muted">{due.length - 6} more in the lists below.</p>}
-        </Card>
-      )}
+      {calls}
       <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {sales.map((l) => { const mine = of(l.id), call = mine.filter(callDue).length, last = mine.map((c) => c.last_called ?? '').sort().at(-1); return (
           <li key={l.id} className={`mls-c${l.colour}`}><Card hover className="mls-card h-full" data-testid="sales-list-card"><button type="button" onClick={() => go({ list: l.id, customer: '' })} className="block h-full w-full p-5 text-left">

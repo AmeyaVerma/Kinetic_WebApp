@@ -2,6 +2,7 @@ import { supabase } from './supabaseClient'
 import { readAll } from './readAll'
 import type { SheetCustomer } from './myListSheets'
 import { byName } from './trackerDirectory'
+import type { Shipper } from './whoToCall'
 
 /**
  * The lists on My page (SQL 4045). They belong to the person, not to a company: the same at RKS, Kinetic and Fedrex.
@@ -40,6 +41,8 @@ export async function loadCustomers() {
 }
 export const loadShared = async () => ((await supabase.rpc('my_list_shared_with')).data ?? []) as Shared[]
 export const loadTheirs = async (customer: string | null = null) => ((await supabase.rpc('my_list_their_remarks', { p_customer: customer })).data ?? {}) as Theirs
+/** Who ships with the open company, and when (SQL 4077, Admins only). Empty where it cannot be read: the lists work without it. */
+export const loadShippers = async () => ((await supabase.rpc('who_to_call')).data ?? []) as Shipper[]
 export const loadRemarks = (id: string) => readAll<Remark>((a, b) => supabase.from('my_list_remarks').select('id,customer_id,kind,on_date,body,created_at').eq('customer_id', id).order('on_date', { ascending: false }).order('created_at', { ascending: false }).range(a, b))
 export const loadRows = (id: string) => readAll<Row>((a, b) => supabase.rpc('my_list_sheet', { p_list: id }).range(a, b))
 
