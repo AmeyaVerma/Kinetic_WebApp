@@ -2,6 +2,17 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 1 Jan 2027: Kinetic NVOCC: delete your own unsent draft, take an agent SOA back
+
+Built in Kin/Rks Dev (`kr/150`). Kinetic NVOCC only.
+
+- **150** The person who made a draft invoice on an NVOCC booking can delete it with a reason, as long as it was never sent for approval or to the customer and no payment is on it. Everybody else needs an Admin. A deleted draft can be brought back for 30 days.
+- An Admin can take a sent agent SOA back with a reason, as long as the agent has answered no line, no note was raised on it and no later month was sent. It becomes a draft again and shows who took it back and why.
+
+**Live steps:** SQL 4078, then the website.
+
+**Roll back:** revert the merge commit of `kr/150`, then `4078_undo.sql`.
+
 ## 1 Jan 2027: Fedrex: free days on the proforma, and the invoice screen
 
 Built in Fedrex Dev (`fr/030`, `fr/031`). Fedrex only.

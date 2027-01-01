@@ -134,3 +134,5 @@ ddd8920c78fe53f16b513e99ea24fa8e 4074_undo.sql
 c018fabd2158f12c51ec2823edb96792 4076_vessel_date_choices.sql
 f8d564f4afc4ed9519a32d585e7d7982 4077_undo.sql
 f441ee8eded22be95c0a4781c0e501a6 4077_who_to_call.sql
+984d5dc71337bbed0ac05fa6d0b2de54 4078_own_draft_and_soa_back.sql
+f7d0f3f35d1e71873100438a335c506c 4078_undo.sql
