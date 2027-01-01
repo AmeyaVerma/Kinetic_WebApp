@@ -1,0 +1,5 @@
+-- Read only. Every row must say true.
+select 'a draft follows the container' what, count(*) = 1 ok from pg_trigger where tgrelid = 'public.cfs_containers'::regclass and tgname = 'cfs_box_to_draft' and tgenabled = 'O'
+union all select 'nobody calls the functions directly', not bool_or(has_function_privilege(r, f, 'execute')) from unnest(array['anon', 'authenticated']) r, unnest(array['public._cfs_draft_free_days(public.cfs_containers)', 'public.cfs_box_to_draft()']) f
+union all select 'every draft has the free days of its containers, or says it must be drafted again', not exists (select 1 from public.cfs_invoice_containers r join public.cfs_invoices i on i.id = r.invoice_id join public.cfs_containers c on c.id = r.container_id where i.status = 'draft' and i.deleted_at is null and c.free_days is not null and r.free_days is distinct from c.free_days and not i.needs_refresh)
+union all select 'it is marked as run', exists (select 1 from public._functions_before where migration = 3927 and signature = '(done)');
