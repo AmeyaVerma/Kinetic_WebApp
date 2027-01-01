@@ -15,6 +15,17 @@ Built in Kin/Rks Dev (`kr/149`). RKS and Kinetic.
 
 **Roll back:** revert the merge commit of `kr/149`, then deploy `bl-auto-check` from the commit before it.
 
+## 1 Jan 2027: Fedrex: storage paid till, and the storage extension
+
+Built in Fedrex Dev (`fr/029`). Fedrex only.
+
+- **029** "Storage paid till" per container on the job order, the DSR and In CFS: it moves once the storage invoice is paid in full, and back when a payment is voided or the invoice cancelled. "Storage extension" on the job order bills only the storage days after the last billed day, and its papers print "Paid till". While a storage invoice is unpaid, a second one for the same container is refused: change the date on the unpaid one. No storage day can be on two invoices.
+- A storage line taken off a proforma no longer loses its days. Picking the date on a second proforma fills its lines.
+
+**Live steps:** SQL 3926, then the website.
+
+**Roll back:** revert the merge commit of `fr/029`, then `3926_undo.sql`.
+
 ## 1 Jan 2027: RKS and Kinetic: a vessel date changes for one booking or for all
 
 Built in Kin/Rks Dev (`kr/148`). RKS and Kinetic, freight and NVOCC.
