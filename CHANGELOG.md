@@ -13,6 +13,17 @@ Built in Kin/Rks Dev (`kr/150`). Kinetic NVOCC only.
 
 **Roll back:** revert the merge commit of `kr/150`, then `4078_undo.sql`.
 
+## 1 Jan 2027: Fedrex: free days on the proforma, and the invoice screen
+
+Built in Fedrex Dev (`fr/030`, `fr/031`). Fedrex only.
+
+- **030** Free days corrected on a container go onto its draft proforma at once when no money changes. When the paid days would change, or the proforma is approved or with the approvers, the page says so and the days are worked out again on editing.
+- **031** An invoice opens on the invoice screen, as at RKS: a draft is ready to change, the rest is to read. The PDF is behind View and Download.
+
+**Live steps:** SQL 3927, then the website.
+
+**Roll back:** revert the merge commit of `fr/031`, then `3927_undo.sql`.
+
 ## 1 Jan 2027: RKS and Kinetic: no invoice of 0, no containers from a wrong BL, waiting proformas on Home
 
 Built in Kin/Rks Dev (`kr/149`). RKS and Kinetic.
