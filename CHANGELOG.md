@@ -2,6 +2,17 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Freight certificate: terms from the House BL only; RKS sign and stamp at the foot
+
+Asked by siddharth, 1 Jan. Branch `siddharth/rks-freight-cert-hbl-terms`. RKS and Kinetic freight forwarding; Kinetic NVOCC is the same as before.
+
+- The freight terms on a freight certificate are the booking's HBL freight terms, never the MBL's, also on a saved draft, a re-issue and a copy of an earlier certificate. The box is read only. Without HBL terms the certificate cannot be issued.
+- RKS only: the sign and stamp stand at the bottom right, above "For RKS Global Logistics Private Limited". The lines "Issued by", "Authorised signatory" and "To verify" are not printed.
+
+**Live steps:** the website only. No SQL, no edge function. Right after it is live, siddharth issues the certificate of RKSF2627000033 first, before any other RKS certificate.
+
+**Roll back:** revert the merge commit of `siddharth/rks-freight-cert-hbl-terms`.
+
 ## 1 Jan 2027: Kinetic NVOCC: delete your own unsent draft, take an agent SOA back
 
 Built in Kin/Rks Dev (`kr/150`). Kinetic NVOCC only.
