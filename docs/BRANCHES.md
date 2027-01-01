@@ -41,7 +41,7 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 | 029 | `fr/029-storage-paid-till` | Storage paid till per container, storage extension from the day after it, no second storage invoice while the last is unpaid | Fedrex Dev | 3926 | merged and live, 1 Jan | database test, click-through on a built local copy | "Release: ... (Fedrex 029)" |
 | 030 | `fr/030-free-days-on-draft` | A proforma follows the free days of its container; changed days are worked out again on Edit draft | Fedrex Dev | 3927 | merged and live, 1 Jan | database test, click-through on a built local copy | "Release: ... (Fedrex 030, 031)" |
 | 031 | `fr/031-invoice-screen` | An invoice opens on the invoice screen as at RKS, ready to change; the PDF is behind its button (on top of 030) | Fedrex Dev | none | merged and live, 1 Jan | click-through on a built local copy | "Release: ... (Fedrex 030, 031)" |
-| 032 | `fr/032-profit-two-people` | Profit and loss at Fedrex only for the two people Siddharth named, in the database too | Fedrex Dev | 3928 | built, waits for approval | database test, click-through as three people on a built local copy | |
+| 032 | `fr/032-profit-two-people` | Profit and loss at Fedrex only for the two people Siddharth named, in the database too | Fedrex Dev | 3928 | merged and live, 1 Jan | database test, click-through as three people on a built local copy | "Release: ... (Fedrex 032)" |
 
 ## Kin/Rks (kr)
 

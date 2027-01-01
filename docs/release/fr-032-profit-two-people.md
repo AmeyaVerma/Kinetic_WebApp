@@ -1,6 +1,6 @@
 # fr/032-profit-two-people (Fedrex): profit and loss only for two people
 
-**Status: built, waits for approval.** Siddharth, 1 Jan 2027: "no profit and loss for anyone except me and capt khurana".
+**Status: LIVE, 1 Jan 2027.** Siddharth, 1 Jan 2027: "no profit and loss for anyone except me and capt khurana".
 
 ## What changed
 1. The database keeps a list of who sees profit at Fedrex (`cfs_profit_viewers`, SQL 3928): Siddharth and Capt. Khurana. Being an Admin is no longer enough. Nobody can read or change the list from the app.
