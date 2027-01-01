@@ -29,10 +29,10 @@ const Hit = ({ x, y, w, h, name, tip, at, children }: { x: number; y: number; w:
   <g tabIndex={0} role="img" aria-label={name} onMouseEnter={() => tip(at)} onFocus={() => tip(at)} onBlur={() => tip(null)}>{children}<rect className="mis-hit" x={x} y={y} width={w} height={h} rx={6} /></g>
 
 export interface Step { name: string; v: number; /** a cost: hangs from the step before */ cost?: boolean }
-/** Sales, what it cost, what is left. */
+/** Profit of the month's closed bookings, what the office cost, what is left. */
 export function stepsOf(m: MisMonth): Step[] {
-  if (m.margin === null) return m.salesN ? [{ name: 'Sales', v: m.sales }] : []
-  return [{ name: 'Sales', v: m.sales }, { name: 'Lines, vendors', v: -m.buys, cost: true }, { name: 'Margin', v: m.margin }, ...(m.both !== null ? [{ name: 'Office, staff', v: -m.both, cost: true }] : [...(m.office === null ? [] : [{ name: 'Office', v: -m.office, cost: true }]), ...(m.staff === null ? [] : [{ name: 'Staff salaries', v: -m.staff, cost: true }])]),
+  if (m.margin === null) return []
+  return [{ name: 'Profit', v: m.margin }, ...(m.both !== null ? [{ name: 'Office, staff', v: -m.both, cost: true }] : [...(m.office === null ? [] : [{ name: 'Office', v: -m.office, cost: true }]), ...(m.staff === null ? [] : [{ name: 'Staff salaries', v: -m.staff, cost: true }])]),
     ...(m.office === null && !paidIn(m) ? [] : [{ name: paidIn(m) ? 'Left over' : 'Before salaries', v: m.left! }])]
 }
 export const signed = (v: number) => (v < 0 ? `-${inrShort(-v)}` : inrShort(v))

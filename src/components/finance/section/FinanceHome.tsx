@@ -8,7 +8,7 @@ import { monthShort } from '../../reports/ops/opsReportData'
 import { useCompanyKind } from '../../../lib/company'
 import { useFeature } from '../../../lib/features'
 import { KL_UNBILLED_RULE, UNBILLED_RULE } from '../../../lib/unbilled'
-import { ProfitCards } from '../../profit/ProfitCards'
+import { CompanySummary } from '../../figures/CompanySummary'
 import { MetricCard } from '../../ui/MetricCard'
 import { CountUp } from '../../ui/motionKit'
 
@@ -48,7 +48,7 @@ export function FinanceHome() {
   const a = useFinanceAccess()
   return (
     <div className="space-y-4" data-testid="finance-home">
-      <ProfitCards />
+      <CompanySummary only="profit" />
       {(a.see('fin.home') || a.see('fin.unmatched_bills')) && <FinStemScope stem="fin.home"><OwnerDashboard /></FinStemScope>}
       <Suspense fallback={null}>
         {/* someone with the unmatched bills box but not Payables still sees the list here */}

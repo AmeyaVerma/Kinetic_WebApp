@@ -1,5 +1,5 @@
 import { AllDoneShip } from '../ui/doneMotion'
-import { ProfitCards } from '../profit/ProfitCards'
+import { CompanySummary } from '../figures/CompanySummary'
 import { DocDropCard } from '../home/DocDropCard'
 import { LinkSuggestionsCard, useLinkSuggestions } from '../finance/LinkSuggestions'
 import { Siren } from 'lucide-react'
@@ -227,7 +227,7 @@ export function RksAdminHome(p: {
       </InHero>
       <DocDropCard />
       {/* siddharth, 30 Dec: the four profit cards, Admins only */}
-      {p.cards.admin && <ProfitCards />}
+      {p.cards.admin && <CompanySummary />}
       {!!passes.rows?.some((x) => x.status === 'Open') && <Card title="Passed between colleagues"><div className="space-y-2 px-5 pb-4" data-testid="home-passes">{passes.rows.filter((x) => x.status === 'Open').map((x) => <PassLine key={x.id} p={x} withRef />)}</div></Card>}
       {/* at Kinetic too with the one Home: it is silent while Kinetic has no Zoho connection */}
       {!simple && (!p.kl || !!one) && <ZohoLateNote />}

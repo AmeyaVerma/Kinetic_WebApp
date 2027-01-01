@@ -1,7 +1,7 @@
 import { useSeesProfit } from '../../../lib/cfs/profitView'
 import { DepositsCard } from '../../deposits/Deposits'
 import { LiquidBack } from '../../ui/Liquid'
-import { ProfitCards } from '../../profit/ProfitCards'
+import { CompanySummary } from '../../figures/CompanySummary'
 import { useBackState } from '../../../lib/backState'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -241,7 +241,7 @@ export function FinanceOverview({ fx }: { fx?: { checks: ReactNode; more: ReactN
       </section>
 
       {/* siddharth, 30 Dec: ocean freight, gross, net and profit after tax, Admins only */}
-      <ProfitCards />
+      <CompanySummary only="profit" />
 
       {/* the checks, two beside each other (kr/126) */}
       {fx ? fx.checks : <div className="g12-66 grid empty:hidden" data-testid="finance-checks">

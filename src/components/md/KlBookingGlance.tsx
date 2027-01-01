@@ -117,7 +117,7 @@ function Glance({ id }: { id: string }) {
             {m.buys.map((b) => <MdFact key={b.id} k={<>Line or vendor invoice<span className="block break-all text-[12px]">{[b.vendor, b.no].filter(Boolean).join(' · ')}</span></>}>{b.total !== null && <span className="tabular-nums">{cash(b.currency, b.total)}</span>}{pdf({ kind: 'buy', id: b.id, title: b.no || 'Line or vendor invoice', sub: b.vendor ?? undefined })}</MdFact>)}
             <MdFact k="Sell">{m.sell.length ? <span className="tabular-nums">{m.sell.map((x) => cash(x.currency, x.amount)).join(' + ')}</span> : <Pill tone="danger">Not entered</Pill>}</MdFact>
             {m.slot.length ? m.slot.map((x) => <MdFact key={`${x.type}${x.partner}`} k={<>Slot cost, {x.type}{x.partner ? <span className="block text-[12px]">{x.partner}</span> : null}</>}><span className="tabular-nums">{x.boxes} × {cash(x.currency, x.rate)}</span></MdFact>) : <MdFact k="Slot cost"><Pill tone="danger">Not entered</Pill></MdFact>}
-            <MdFact k="Margin"><Margin p={profit} /></MdFact>
+            <MdFact k="Profit"><Margin p={profit} /></MdFact>
           </MdFacts>
         </Card>
       </div>
@@ -131,6 +131,6 @@ function Glance({ id }: { id: string }) {
 
 /** A figure only when every cost is in; otherwise what is missing, in words. */
 function Margin({ p }: { p: Profit | null }): ReactNode {
-  if (!p || p.profit === null || p.profit === undefined) return <span className="text-right"><Pill tone="warn">Costs not in</Pill>{p?.missing?.length ? <span className="mt-1 block text-[12px] text-text-muted">{p.missing.join(', ')}</span> : null}</span>
+  if (!p || p.profit === null || p.profit === undefined) return <span className="text-right"><Pill tone="warn">{p?.missing?.[0] === 'Booking not closed' ? 'Counted when closed' : 'Not complete'}</Pill>{p?.missing?.filter((m) => m !== 'Booking not closed').length ? <span className="mt-1 block text-[12px] text-text-muted">{`Missing: ${p.missing.filter((m) => m !== 'Booking not closed').join(', ')}`}</span> : null}</span>
   return <b className={`font-semibold tabular-nums ${p.profit < 0 ? 'text-danger' : ''}`}>{inr(p.profit)}</b>
 }
