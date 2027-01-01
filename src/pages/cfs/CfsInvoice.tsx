@@ -173,6 +173,9 @@ export function CfsInvoicePage() {
   // opened from a job order: the charges of the tariff are there at once
   const drafted = useRef(false); const ready = !tariffs.loading && !tLines.loading && !tAdd.loading && !defs.loading && !slabs.loading && !invs.loading
   useEffect(() => { if (!preJo || drafted.current || !ready || f.jo !== preJo || !jo || lines.length || !boxesOf().length || (ext && !till.ready)) return; drafted.current = true; if (ext) setDelivery(extensionDate(boxesOf().filter((c) => !c.cfs_out_date).map((c) => till.map.get(c.id)).filter((x) => !!x), todayIso())); else void redo() }, [preJo, ready, f.jo, f.party, y.rows, till.ready]) // eslint-disable-line react-hooks/exhaustive-deps
+  // a container's free days or CFS IN changed after the draft was saved: the edit opens with the days worked out again, the other charges as they were
+  const stale = useRef(false)
+  useEffect(() => { if (!editing || !stale.current || !ready || !jo || !tid && !lines.length) return; stale.current = false; void redo(f.delivery) }, [editing, ready, jo?.id, tid]) // eslint-disable-line react-hooks/exhaustive-deps
   const addCharge = () => { const d = defs.rows.find((x) => x.code === addPick); if (!d) return; setLines((p) => mergeSameItems([...p, ...linesFor(d)])); setAddPick('') }
 
   // 2440 (RKS way): GST rate per line from the charge master, split per line, total rounded to the rupee with the round-off shown
@@ -270,6 +273,7 @@ export function CfsInvoicePage() {
     setLines(saved.map((l) => ({ description: l.description, charge_code: l.charge_code ?? '', qty: String(l.qty), rate: String(l.rate), note: '', container_id: null })))
     // here a row's id is the container's own id; a saved row has an id of its own beside it
     setConts(savedC.map((c) => ({ ...c, id: c.container_id ?? boxOfNo.get(c.container_no) ?? '' }))); setNotes([]); setEditing(true)
+    stale.current = savedC.some((c) => { const b = y.rows.find((r) => r.c.id === (c.container_id ?? boxOfNo.get(c.container_no)))?.c; return !!b && !b.cfs_out_date && ((b.free_days != null && b.free_days !== c.free_days) || b.cfs_in_date !== c.gate_in) })
   }
   const fx = useFedrexCompany()
   // drawn once, when all it prints is there: each redraw holds the page for a moment
@@ -311,7 +315,8 @@ export function CfsInvoicePage() {
           : no || inv.approve_note ? <Note tone="red">Rejected by {callName(no?.name ?? inv.approved_by_name ?? 'the approver')}: {inv.approve_note ?? 'No reason was given.'} Correct it if needed and send it again.</Note>
           : <Note tone="amber">Not sent for approval yet. It can go to the customer once it is approved.</Note>)}
         {!x.deleted_at && inv.status === 'draft' && inv.approved_at && <Note tone="green">Approved by {inv.approved_by_name} on {fmtDate(inv.approved_at)}. A change to the draft needs a new approval.</Note>}
-        {!x.deleted_at && inv.status === 'draft' && !waits && <Note tone="amber">Proforma: send this to the customer for payment. {held && due < 0.5 ? 'Paid in full. The tax invoice can be issued once the TDS declaration below is in.' : due >= 0.5 ? `₹ ${inr(due)} still to receive${inv.paid_amount > 0 ? ` (₹ ${inr(inv.paid_amount)} received)` : ''}. Press Paid and give the UTR and payment advice. The tax invoice can be issued once it is paid in full.` : 'Paid in full. Issue the tax invoice: it gets its number and is frozen.'}{inv.needs_refresh ? ' Customs counts or container dates changed after this draft was made: edit the draft and draft the lines again so they match.' : ''}</Note>}
+        {!x.deleted_at && inv.status === 'draft' && !waits && <Note tone="amber">Proforma: send this to the customer for payment. {held && due < 0.5 ? 'Paid in full. The tax invoice can be issued once the TDS declaration below is in.' : due >= 0.5 ? `₹ ${inr(due)} still to receive${inv.paid_amount > 0 ? ` (₹ ${inr(inv.paid_amount)} received)` : ''}. Press Paid and give the UTR and payment advice. The tax invoice can be issued once it is paid in full.` : 'Paid in full. Issue the tax invoice: it gets its number and is frozen.'}</Note>}
+        {!x.deleted_at && inv.status === 'draft' && inv.needs_refresh && <Note tone="red">The free days, dates or customs of a container changed after this proforma was made. Press Edit draft, check the days and the charges, and save it again.</Note>}
         {!x.deleted_at && inv.status === 'draft' && hasBl === false && inv.job_order_id && <Note tone="red">The BL is not on the job order. Upload it first: without it this proforma cannot be changed or approved, and no tax invoice is made. <Link className="font-semibold underline" to={`/cfs/job-orders/${inv.job_order_id}`}>Open the job order</Link></Note>}
         {!x.deleted_at && inv.status === 'draft' && <TdsHoldNote late={tdsHold.rows} />}
         {inv.status === 'cancelled' && <Note tone="red">Cancelled: {inv.cancel_reason}</Note>}

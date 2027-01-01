@@ -952,4 +952,24 @@ begin
   perform set_config('t.admin', '', true), set_config('t.keys', 'cfs.incfs.view', true); select * into r from public.cfs_storage_till() where container_id = b; if r.paid_till <> td + 2 or r.open_id is not null or r.open_no is not null or r.open_till <> td + 4 then raise exception 'FAIL: 3926 the yard: %', r; end if;
   perform set_config('t.keys', '', true); perform pg_temp.no('select * from cfs_storage_till()', 'Not allowed'); perform set_config('t.admin', '1', true);
 end $$;
+-- 3927: the free days on a draft follow the container; when the paid days would change, or it is approved, the draft is marked instead
+do $$ declare t uuid := public.auth_tenant_id(); td date := (now() at time zone 'Asia/Kolkata')::date; c uuid; j uuid; b uuid; a uuid; r record; ln jsonb := '[{"description":"Handling","charge_code":"handling","qty":1,"rate":1000}]';
+begin
+  perform set_config('t.admin', '1', true);
+  insert into public.cfs_customers (tenant_id, zoho_id, name, gstin) values (t, 'Z3927', 'Free Days Traders', '27AABCF1234F1Z5') returning id into c;
+  insert into public.cfs_job_orders (tenant_id, partner_code, customer_id, jo_type, source, doc_bl) values (t, 'MSWC', c, 'DPD', 'BL', true) returning id into j;
+  insert into public.cfs_jo_files (tenant_id, job_order_id, kind, file_name, storage_path) values (t, j, 'BL', 'bl.pdf', 'x/bl.pdf');
+  insert into public.cfs_containers (tenant_id, job_order_id, container_no, size, port_in_date, cfs_in_date, free_days) values (t, j, 'TEMU3927012', '20', td - 1, td - 1, 0) returning id into b;
+  -- as on FPI/MSW26-27/0003: saved while the container had 0, no storage billed, then the container gets its 10 back
+  a := public.cfs_save_invoice(jsonb_build_object('partner_code', 'MSWC', 'customer_id', c, 'job_order_id', j, 'invoice_date', td, 'proforma_no', 'PI-3927-1'), ln, jsonb_build_array(jsonb_build_object('container_id', b, 'container_no', 'TEMU3927012', 'gate_in', td - 1, 'storage_from', td - 1, 'storage_to', td + 8, 'free_days', 0, 'paid_days', 0)));
+  update public.cfs_containers set free_days = 10 where id = b;
+  select x.free_days, x.paid_days, i.needs_refresh into r from public.cfs_invoice_containers x join public.cfs_invoices i on i.id = x.invoice_id where i.id = a; if r.free_days <> 10 or r.paid_days <> 0 or r.needs_refresh then raise exception 'FAIL: 3927 follows: %', r; end if;
+  -- 5 free days would mean 5 paid days: the draft says so and keeps its figures
+  update public.cfs_containers set free_days = 5 where id = b;
+  select x.free_days, x.paid_days, i.needs_refresh into r from public.cfs_invoice_containers x join public.cfs_invoices i on i.id = x.invoice_id where i.id = a; if r.free_days <> 10 or not r.needs_refresh then raise exception 'FAIL: 3927 marked: %', r; end if;
+  -- approved: nothing on it changes by itself
+  update public.cfs_containers set free_days = 10 where id = b; perform set_config('cfs.inv_rpc', '1', true); update public.cfs_invoices set approved_at = now(), needs_refresh = false where id = a; perform set_config('cfs.inv_rpc', '', true);
+  update public.cfs_containers set free_days = 14 where id = b;
+  select x.free_days, i.needs_refresh, i.approved_at into r from public.cfs_invoice_containers x join public.cfs_invoices i on i.id = x.invoice_id where i.id = a; if r.free_days <> 10 or not r.needs_refresh or r.approved_at is null then raise exception 'FAIL: 3927 approved: %', r; end if;
+end $$;
 rollback;
