@@ -22,7 +22,7 @@ export const PREVIEW_READS: ReadonlySet<string> = new Set((
   + 'kl_bond_state kl_booking_glance_md kl_booking_history kl_booking_kyc_gate kl_booking_profit kl_booking_profits kl_booking_status kl_booking_statuses kl_box_balance kl_box_clock '
   + 'kl_box_forecast kl_cert_freight kl_cert_state kl_close_list kl_close_state kl_customer_summary_rows kl_dnd_amount kl_dnd_board kl_do_asked kl_do_board kl_do_payment_problem '
   + 'kl_docs_missing kl_empty_moves_list kl_free_days kl_free_days_for kl_free_standards kl_haz_problem kl_home_fleet kl_home_money kl_home_steps kl_invoice_status '
-  + 'kl_invoice_steps_list kl_leases_list kl_list_counts kl_list_ids kl_mnr_board kl_mnr_boxes kl_mnr_eirs kl_mnr_lines kl_mnr_to_recover kl_my_work kl_nvocc_master_counts kl_nvocc_search '
+  + 'kl_invoice_steps_list kl_leases_list kl_list_counts kl_list_ids kl_mnr_board kl_mnr_boxes kl_mnr_eirs kl_mnr_lines kl_mnr_removed_list kl_mnr_to_recover kl_my_work kl_nvocc_master_counts kl_nvocc_search '
   + 'kl_own_port_list kl_port_invoice_check kl_port_invoice_list kl_port_match kl_portal_docs_staff kl_portal_me kl_release_problem kl_release_state kl_seal_history kl_seals '
   + 'kl_settlement_list kl_settlement_our_copy kl_settlement_sheet kl_si_list kl_slot_rate_match kl_stages kl_surrender_board kl_tariff_ports kl_tdr_list kl_tt_history '
   + 'kl_tt_list kl_voyage_bookings kl_who_changed kl_zoho_state kyc_block_settings kyc_override_request_for kyc_override_requests_waiting kyc_overrides_list kyc_tenant '
