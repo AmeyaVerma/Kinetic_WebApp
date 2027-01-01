@@ -1,3 +1,4 @@
+import { useSeesProfit } from '../../../lib/cfs/profitView'
 import { DepositsCard } from '../../deposits/Deposits'
 import { LiquidBack } from '../../ui/Liquid'
 import { ProfitCards } from '../../profit/ProfitCards'
@@ -181,7 +182,7 @@ const OVERVIEW_REPORTS: { key: string; label: string; what: string; color: strin
 /** `fx`: Fedrex's own cards. `checks` take the place of the checks made of Zoho and freight, `more` stands above the reports. */
 export function FinanceOverview({ fx }: { fx?: { checks: ReactNode; more: ReactNode } } = {}) {
   const f = useFinanceFilters()
-  const a = useFinanceAccess()
+  const a = useFinanceAccess(), profit = useSeesProfit(), both = a.full && (!isFx() || profit) // Fedrex: sales beside purchases is the profit
   const nav = useNavigate()
   const go = (path: string, extra?: Record<string, string>) => { const p = new URLSearchParams(f.qs); for (const [k, v] of Object.entries(extra ?? {})) p.set(k, v); nav({ pathname: path, search: p.toString() }) }
   const seeAr = a.see('fin.receivables'), seeAp = a.see('fin.payables'), seeSales = a.see('fin.sales_register'), seeBuy = a.see('fin.purchases')
@@ -265,7 +266,7 @@ export function FinanceOverview({ fx }: { fx?: { checks: ReactNode; more: ReactN
       </div>}
 
       {/* Admin only: the totals and profit Ameya keeps for Admins */}
-      {a.full && (seeSales || seeBuy) && (
+      {both && (seeSales || seeBuy) && (
         <section className="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-[14px] border border-warning/40 bg-surface px-5 py-3.5" style={{ borderColor: 'color-mix(in srgb, var(--warning) 45%, transparent)' }}>
           <AdminOnlyTag />
           <button type="button" onClick={() => go(fp('/finance/sales-register'), { p: 'this-fy' })} className="text-left"><span className="block text-[11px] text-text-muted">{kin || fx ? 'Sales this FY, with GST' : 'Sales this FY'}</span><b className="font-mono text-[17px] text-text">{sl ? inrShort(sum(sl.map((r) => r.total_inr))) : dots}</b>{!!apart?.old && <span className="block text-[11.5px] text-text-muted" data-testid="fin-old-left-out">{apart.old} older {apart.old === 1 ? 'invoice' : 'invoices'} from the old ERP not counted. The MIS counts them</span>}</button>
@@ -314,14 +315,14 @@ export function FinanceOverview({ fx }: { fx?: { checks: ReactNode; more: ReactN
         </Card>}
       </div>
 
-      {(seeSales || seeBuy) && <Card title={a.full ? 'Sales and purchases by month' : 'Invoices and bills by month'} action={<CardLink onClick={() => go(fp('/finance/reports/sales-by-month'), { p: 'this-fy' })}>Open report</CardLink>}>
+      {(seeSales || seeBuy) && <Card title={both ? 'Sales and purchases by month' : 'Invoices and bills by month'} action={<CardLink onClick={() => go(fp('/finance/reports/sales-by-month'), { p: 'this-fy' })}>Open report</CardLink>}>
         {sl || bl ? (() => {
-          const s2 = sl ? perMonth(sl, (r) => ({ date: r.doc_date, inr: r.total_inr }), months, a.full) : null
-          const b2 = bl ? perMonth(bl, (r) => ({ date: r.doc_date, inr: r.total_inr }), months, a.full) : null
-          const data = months.map((m, k) => ({ label: monthShort(m), s: s2 ? (a.full ? s2[k].inr : s2[k].count) : 0, b: b2 ? (a.full ? b2[k].inr : b2[k].count) : 0 }))
-          return <Bars height={220} x="label" data={data} series={[...(s2 ? [{ key: 's', label: a.full ? 'Sales (₹)' : 'Invoices', color: VIZ[5] }] : []), ...(b2 ? [{ key: 'b', label: a.full ? 'Purchases (₹)' : 'Bills', color: VIZ[6] }] : [])]} />
+          const s2 = sl ? perMonth(sl, (r) => ({ date: r.doc_date, inr: r.total_inr }), months, both) : null
+          const b2 = bl ? perMonth(bl, (r) => ({ date: r.doc_date, inr: r.total_inr }), months, both) : null
+          const data = months.map((m, k) => ({ label: monthShort(m), s: s2 ? (both ? s2[k].inr : s2[k].count) : 0, b: b2 ? (both ? b2[k].inr : b2[k].count) : 0 }))
+          return <Bars height={220} x="label" data={data} series={[...(s2 ? [{ key: 's', label: both ? 'Sales (₹)' : 'Invoices', color: VIZ[5] }] : []), ...(b2 ? [{ key: 'b', label: both ? 'Purchases (₹)' : 'Bills', color: VIZ[6] }] : [])]} />
         })() : null}
-        {!a.full && <p className="mt-2 text-[11.5px] text-text-muted">The number of documents each month. Amounts are for an Admin.</p>}
+        {!both && <p className="mt-2 text-[11.5px] text-text-muted">The number of documents each month. {isFx() ? '' : 'Amounts are for an Admin.'}</p>}
       </Card>}
 
       {fx?.more}

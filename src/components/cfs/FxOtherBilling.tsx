@@ -9,7 +9,7 @@ import { fmtDate, inr, todayIso } from '../../lib/cfs/core'
 import { otherTotal, type OtherBilling } from '../../lib/cfs/otherBilling'
 import { Card, ErrorLine, Input, Lab, Select, Table, Td, Tr } from './ui'
 
-/** On a job order, Invoicing: our own costs that come off its margin. Rendered for an Admin only. */
+/** On a job order, Invoicing: our own costs that come off its margin. Rendered only for who may see profit (SQL 3928). */
 export function OtherBillingCard({ jo, boxes, rows, error, onChanged }: { jo: { id: string; cancelled_at?: string | null }; boxes: number; rows: OtherBilling[]; error: string | null; onChanged: () => void }) {
   const [edit, setEdit] = useState<OtherBilling | 'new' | null>(null)
   const remove = async (r: OtherBilling) => {
@@ -19,9 +19,9 @@ export function OtherBillingCard({ jo, boxes, rows, error, onChanged }: { jo: { 
   }
   return (
     <div data-testid="fx-other-billing">
-      <Card title={<span className="inline-flex flex-wrap items-center gap-2">Other billing <AdminOnlyTag /></span>} pad={false} right={jo.cancelled_at ? undefined : <Button size="sm" onClick={() => setEdit('new')}>+ Add a cost</Button>}>
+      <Card title={<span className="inline-flex flex-wrap items-center gap-2">Other billing <AdminOnlyTag label="Only who sees profit" /></span>} pad={false} right={jo.cancelled_at ? undefined : <Button size="sm" onClick={() => setEdit('new')}>+ Add a cost</Button>}>
         {error && <div className="p-3"><ErrorLine msg={error} /></div>}
-        <Table head={['Date', 'For', 'Paid to', 'Quantity', 'Rate', 'Amount', 'Paid on', '']} empty="No other cost on this job order. What is added here comes off its profit; staff and customers never see it.">
+        <Table head={['Date', 'For', 'Paid to', 'Quantity', 'Rate', 'Amount', 'Paid on', '']} empty="No other cost on this job order. What is added here comes off its profit; only the people who may see profit see it.">
           {rows.map((r) => <Tr key={r.id}><Td>{fmtDate(r.spent_on)}</Td><Td bold>{r.detail}{r.note && <span className="block text-[12.5px] font-normal text-mut">{r.note}</span>}</Td><Td>{r.paid_to}</Td><Td>{r.per === 'container' ? `${r.qty} container${r.qty === 1 ? '' : 's'}` : 'Job order'}</Td><Td right>{inr(r.rate)}</Td><Td right bold>{inr(r.amount)}</Td><Td>{r.paid_on ? fmtDate(r.paid_on) : <span className="text-mut">Not paid</span>}</Td>
             <Td>{!jo.cancelled_at && <span className="flex gap-3 text-[12.5px]"><button type="button" className="font-medium text-acc hover:underline" onClick={() => setEdit(r)}>Edit</button><button type="button" className="text-mut hover:underline" onClick={() => void remove(r)}>Remove</button></span>}</Td></Tr>)}
         </Table>

@@ -5,7 +5,7 @@ union all select 'the shared functions know Fedrex and keep the RKS rule', bool_
 union all select 'the no-dues list reads Fedrex too', bool_and(prosrc like '%cfs\_%') and count(*) = 2 from pg_proc where pronamespace = 'public'::regnamespace and proname in ('_no_dues_parties', '_no_dues_fys')
 union all select 'their bodies from before are kept for the undo', count(*) = 8 from public._functions_before where migration = 3923 and signature <> '(done)'
 union all select 'the new functions: signed-in people only', count(*) = 3 and bool_and(has_function_privilege('authenticated', oid, 'execute') and not has_function_privilege('anon', oid, 'execute')) from pg_proc where pronamespace = 'public'::regnamespace and proname in ('cfs_profit_cards', 'cfs_form16a_list', 'cfs_form16a_save')
-union all select 'profit asks for an Admin inside', prosrc like '%public.is_admin() is not true%' from pg_proc where oid = 'public.cfs_profit_cards(date,date)'::regprocedure
+union all select 'profit asks for an Admin inside', prosrc ~ 'public\.(is_admin|cfs_sees_profit)\(\) is not true' from pg_proc where oid = 'public.cfs_profit_cards(date,date)'::regprocedure
 union all select 'the helper is for nobody', not has_function_privilege('authenticated', 'public._cfs_no_dues_src(uuid,text)', 'execute')
 union all select 'the Form 16A table is closed', relrowsecurity and not has_table_privilege('authenticated', oid, 'select, insert, update, delete') and not has_table_privilege('anon', oid, 'select, insert, update, delete') from pg_class where oid = 'public.cfs_form16a'::regclass
 union all select 'it is marked as run', exists (select 1 from public._functions_before where migration = 3923 and signature = '(done)');

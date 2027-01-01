@@ -1,3 +1,4 @@
+import { useSeesProfit } from '../../lib/cfs/profitView'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -37,7 +38,7 @@ const Report = lazy(() => import('../../components/finance/section/reports').the
 /**
  * Fedrex Finance, laid out as RKS Finance (Fedrex 025; siddharth, 31 Dec 2026: "make fedrex finance like this too, if anything additional is in finance for fedrex add those
  * things too"). The screens are the RKS ones on Fedrex's own tables (lib/cfs/financeFeed.ts), so a change there reaches both. What Fedrex had besides stays: GST by month and this
- * month, TDS to deposit, bank lines, bills waiting for approval, advances in hand, latest payments, profit by job order and the reports R12 to R16. Profit is Admin only.
+ * month, TDS to deposit, bank lines, bills waiting for approval, advances in hand, latest payments, profit by job order and the reports R12 to R16. Profit is for the two people of SQL 3928.
  */
 const I = 15
 const FX_NAV: Group[] = [
@@ -47,8 +48,9 @@ const FX_NAV: Group[] = [
   { title: 'Bank', items: [{ path: 'bank', label: 'Bank', icon: <Landmark size={I} /> }] },
   { title: 'Tax and compliance', items: [{ path: 'taxes', label: 'Taxes and Form 16A', icon: <BadgeIndianRupee size={I} /> }, { path: 'no-dues', label: 'No-dues certificates', icon: <FileCheck2 size={I} /> }] },
   { title: 'Reports', items: [{ path: 'reports', label: 'All reports', icon: <BarChart3 size={I} /> }] },
-  { title: 'Admin only', adminOnly: true, items: [{ path: 'profit', label: 'Profit dashboard', icon: <TrendingUp size={I} /> }, { path: 'booking-profit', label: 'Job order profit', icon: <BookOpenCheck size={I} /> }] },
+  { title: 'Profit', adminOnly: true, items: [{ path: 'profit', label: 'Profit dashboard', icon: <TrendingUp size={I} /> }, { path: 'booking-profit', label: 'Job order profit', icon: <BookOpenCheck size={I} /> }] },
 ]
+const NAV_NO_PROFIT = FX_NAV.filter((g) => !g.adminOnly)
 /** Which Fedrex tick opens which part. The database asks the same ticks. */
 const KEY: Partial<Record<FinStem, string>> = {
   'fin.receivables': 'cfs.invoices.view', 'fin.sales_register': 'cfs.invoices.view', 'fin.taxes': 'cfs.invoices.view', 'fin.rep.tds': 'cfs.invoices.view',
@@ -60,21 +62,21 @@ const OLD: Record<string, string> = { home: 'overview', sales: 'sales-register',
 const NO_PERIOD = ['no-dues', 'bank', 'receivables', 'payables', 'taxes']
 
 export function CfsFinancePage() {
-  const acc = useAccess(), admin = useIsAdminView(), { cfs } = useCfsUi(), { pathname } = useLocation()
-  const head = useRksPageTitle(FX_NAV)
+  const acc = useAccess(), admin = useIsAdminView(), profit = useSeesProfit(), { cfs } = useCfsUi(), { pathname } = useLocation()
+  const head = useRksPageTitle(profit ? FX_NAV : NAV_NO_PROFIT)
   const access = useMemo<FinanceAccess>(() => {
     const see = (s: FinStem) => { const k = KEY[s]; return !!k && (admin || acc.can(k)) }
     return { full: admin, loaded: acc.loaded, any: true, see, use: (s) => s !== 'fin.no_dues' || admin || acc.can('cfs.nodues.use') /* a table that shows may be downloaded, as everywhere at Fedrex */ }
   }, [acc, admin])
   const anyOverview = OVERVIEW_STEMS.some((s) => access.see(s))
-  const show = (p: string) => (p === 'overview' || p === 'reports' ? anyOverview : p === 'profit' || p === 'booking-profit' ? admin : access.see(STEM[p]))
+  const show = (p: string) => (p === 'overview' || p === 'reports' ? anyOverview : p === 'profit' || p === 'booking-profit' ? profit : access.see(STEM[p]))
   const page = (p: string, el: React.ReactNode) => (show(p) ? el : <NoAccess what="this page" />)
   const seg = pathname.replace(/^\/cfs\/finance\/?/, '').split('/')[0]
   const zohoOn = (useConfig().map.zoho_switch ?? 'off') === 'on'
   return (
     <FinanceAccessAs value={access}>
       <div className="flex flex-col gap-4 lg:flex-row lg:gap-7" data-testid="finance-section">
-        <RksFinanceNav show={show} admin={admin} nav={FX_NAV} base="/cfs/finance" />
+        <RksFinanceNav show={show} admin={profit} nav={FX_NAV} base="/cfs/finance" />
         <div className="min-w-0 flex-1 space-y-4">
           {seg !== 'office-expenses' && <InHero>
             <header className="page-header flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">

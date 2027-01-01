@@ -22,6 +22,7 @@ declare t uuid := public.auth_tenant_id(); td date := (now() at time zone 'Asia/
   k_ops text := 'cfs.jo.view,cfs.jo.use,cfs.out.view,cfs.out.use,cfs.noc.view,cfs.noc.use,cfs.docs.use'; k_acc text := 'cfs.jo.view,cfs.invoices.view,cfs.invoices.use,cfs.bills.view,cfs.bills.use,cfs.masters.view,cfs.masters.use,cfs.approvals.use';
 begin
   insert into public.profiles (id, name) values (ops, 'Ops person'), (acc, 'Accounts person'), (adm, 'Admin person');
+  insert into public.cfs_profit_viewers (user_id) values (adm); -- 3928: an Admin who may see profit
   perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true);
   update public.cfs_charges set mandatory = false where tenant_id = t;
   insert into public.cfs_customers (tenant_id, zoho_id, name, gstin, state, payment_terms) values (t, 'T1', 'Sample Importer', '27AAAAA0000A1Z5', 'Maharashtra', 0) returning id into cu;
@@ -874,7 +875,7 @@ begin
     -- accounts without the new ticks: no office expenses, no list, no profit; Form 16A by the invoice tick. With the see tick: sees, changes nothing
     perform set_config('t.uid', acc::text, true), set_config('t.admin', '', true), set_config('t.keys', k_acc || ',cfs.finance.view', true);
     perform pg_temp.no('select office_expenses()', 'do not have access'); if exists (select 1 from public.no_dues_list(fy)) or exists (select 1 from public.no_dues_years()) then raise exception 'FAIL: 3923 no-dues without the tick'; end if;
-    perform pg_temp.no(format('select cfs_profit_cards(%L, %L)', td, td), 'for Admins'); perform pg_temp.no('select profit_tax_rate_set(2026, 1)', 'for Admins'); if not exists (select 1 from public.cfs_form16a_list()) then raise exception 'FAIL: 3923 accounts and Form 16A'; end if;
+    perform pg_temp.no(format('select cfs_profit_cards(%L, %L)', td, td), 'not open to you'); perform pg_temp.no('select profit_tax_rate_set(2026, 1)', 'for Admins'); if not exists (select 1 from public.cfs_form16a_list()) then raise exception 'FAIL: 3923 accounts and Form 16A'; end if;
     set local role authenticated; perform pg_temp.no('select 1 from cfs_form16a', 'permission denied'); perform pg_temp.no('select _cfs_no_dues_src(null, null)', 'permission denied'); reset role;
     perform set_config('t.keys', k_acc || ',cfs.finance.view,cfs.office.view,cfs.nodues.view', true);
     if public.office_expenses()->>'can_use' <> 'false' or not exists (select 1 from public.no_dues_list(fy)) then raise exception 'FAIL: 3923 the see tick'; end if;
@@ -886,7 +887,7 @@ begin
     if public.office_can_see() or public.office_can_use() or public.no_dues_can_see() or public.no_dues_can_use() then raise exception 'FAIL: 3923 a Fedrex tick works at another company'; end if;
     perform set_config('t.keys', 'fin.office.view,fin.no_dues.view,fin.no_dues.use', true); if not public.office_can_see() or public.office_can_use() or not public.no_dues_can_use() then raise exception 'FAIL: 3923 another company lost its own'; end if;
     perform set_config('t.uid', adm::text, true), set_config('t.admin', '1', true); if exists (select 1 from public.no_dues_list(fy)) or public.office_expenses()->'bills' <> '[]' then raise exception 'FAIL: 3923 another company sees Fedrex'; end if;
-    perform pg_temp.no(format('select cfs_profit_cards(%L, %L)', td, td), 'for Admins'); perform set_config('t.tenant', '', true);
+    perform pg_temp.no(format('select cfs_profit_cards(%L, %L)', td, td), 'not open to you'); perform set_config('t.tenant', '', true);
     -- the bell for a renewal goes to Fedrex's own page
     insert into public.office_expense_renewals (tenant_id, name, renew_by, created_at) values (t, 'Fire policy', td + 7, now() - interval '60 days'); perform public.office_renewal_reminders();
     if not exists (select 1 from public.notifications where type = 'renewal_due' and tenant_id = t and link = '/cfs/finance/office-expenses#renewals') then raise exception 'FAIL: 3923 the bell'; end if;
@@ -971,5 +972,11 @@ begin
   update public.cfs_containers set free_days = 10 where id = b; perform set_config('cfs.inv_rpc', '1', true); update public.cfs_invoices set approved_at = now(), needs_refresh = false where id = a; perform set_config('cfs.inv_rpc', '', true);
   update public.cfs_containers set free_days = 14 where id = b;
   select x.free_days, i.needs_refresh, i.approved_at into r from public.cfs_invoice_containers x join public.cfs_invoices i on i.id = x.invoice_id where i.id = a; if r.free_days <> 10 or not r.needs_refresh or r.approved_at is null then raise exception 'FAIL: 3927 approved: %', r; end if;
+  -- 3928: profit, other billing and the tax rate are for the people on the list; an Admin who is not on it gets none of them, and cannot put themselves on it
+  delete from public.cfs_profit_viewers; if public.cfs_sees_profit() then raise exception 'FAIL: 3928 an Admin off the list sees profit'; end if;
+  perform pg_temp.no(format('select cfs_profit_cards(%L, %L)', td, td), 'not open to you'); perform pg_temp.no('select profit_tax_rate_set(2026, 20)', 'Profit is for Admins');
+  perform pg_temp.no('select cfs_other_billing_save(''{}'')', 'Not allowed'); perform pg_temp.no(format('select cfs_other_billing_remove(%L, ''because'')', j), 'Not allowed');
+  set local role authenticated; if exists (select 1 from public.cfs_other_billing) then raise exception 'FAIL: 3928 other billing off the list'; end if;
+  perform pg_temp.no('select 1 from cfs_profit_viewers', 'permission denied'); perform pg_temp.no('insert into cfs_profit_viewers (user_id) values (gen_random_uuid())', 'permission denied'); reset role;
 end $$;
 rollback;
