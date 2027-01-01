@@ -38,18 +38,40 @@ export const SYNC_LABEL: Record<SyncField, string> = {
 }
 export type BookingNow = Partial<Record<SyncField, unknown>>
 
-export interface SyncPlan { issues: Issue[]; unconfirmed: Issue[]; patch: Partial<Record<SyncField, string | number>>; ready: boolean }
+export interface SyncPlan {
+  issues: Issue[]; unconfirmed: Issue[]; patch: Partial<Record<SyncField, string | number>>; ready: boolean
+  /** To ask the line for, but nothing that stops the fill: our phone, mail, GST or PAN left off the line's MBL (kr/149). */
+  notes: Issue[]
+  /** The HBL looks like another shipment (`otherShipment`): nothing is taken from it, its containers neither. */
+  other: boolean
+}
+
+/**
+ * Is this the HBL of another shipment? Only when shipper, consignee, vessel and voyage are all on the BL and all on the booking, and all four differ (kr/149).
+ * The containers printed on such a BL went into the booking before; now a person takes them.
+ */
+export function otherShipment(hbl: BlRead | null | undefined, facts: BookingFacts): boolean {
+  if (!hbl || hbl._scanned) return false
+  const rows = compareWithBooking('HBL', cleanRead(hbl), facts)
+  return ['shipper', 'consignee', 'vessel', 'voyage'].every((k) => rows.find((r) => r.key === k)?.status === 'differs')
+}
+export const OTHER_SHIPMENT = 'This BL looks like another shipment: its shipper, consignee, vessel and voyage are all different from the booking. Nothing was taken from it.'
+
+/** What the line can leave off its MBL without the booking having to wait for it. */
+const NOTE_PARTS = ['Mobile', 'Mail', 'GST', 'PAN']
 
 const blank = (v: unknown) => v == null || !String(v).trim()
 export const kg = (v: unknown): number | null => { const m = String(v ?? '').replace(/,/g, '').match(/\d+(\.\d+)?/); const n = m ? Number(m[0]) : NaN; return Number.isFinite(n) && n > 0 ? n : null }
 const tight = (v: unknown) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
 
 export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: BookingNow, own: OwnDetails | null): SyncPlan {
+  const other = otherShipment(hbl, facts)
   hbl = cleanRead(hbl); mbl = cleanRead(mbl)
   const issues: Issue[] = []
   const unconfirmed: Issue[] = []
+  const notes: Issue[] = []
 
-  ownChecks(own, facts, [['MBL consignee', mbl.consignee_block ?? mbl.consignee, mbl, 'MBL'], ['HBL delivery agent', hbl.delivery_agent_block ?? hbl.delivery_agent, hbl, 'HBL']], issues, unconfirmed)
+  ownChecks(own, facts, [['MBL consignee', mbl.consignee_block ?? mbl.consignee, mbl, 'MBL'], ['HBL delivery agent', hbl.delivery_agent_block ?? hbl.delivery_agent, hbl, 'HBL']], issues, unconfirmed, notes)
   hblPartyChecks(hbl, facts, issues, unconfirmed)
 
   // 3. HBL against MBL
@@ -89,12 +111,12 @@ export function planBlSync(hbl: BlRead, mbl: BlRead, facts: BookingFacts, now: B
     if (v == null || String(v).trim() === '' || !blank(now[f])) continue
     patch[f] = typeof v === 'string' ? v.trim() : v
   }
-  return { issues, unconfirmed, patch, ready: issues.length === 0 && unconfirmed.length === 0 }
+  return { issues, unconfirmed, notes, other, patch, ready: !other && issues.length === 0 && unconfirmed.length === 0 }
 }
 
 type OwnBox = readonly [area: string, box: string | null | undefined, read: BlRead, slot: 'HBL' | 'MBL']
 /** 1. RKS on the MBL consignee and the HBL delivery agent, with every detail (imports). */
-function ownChecks(own: OwnDetails | null, facts: BookingFacts, boxes: OwnBox[], issues: Issue[], unconfirmed: Issue[]) {
+function ownChecks(own: OwnDetails | null, facts: BookingFacts, boxes: OwnBox[], issues: Issue[], unconfirmed: Issue[], notes: Issue[]) {
   if (!own || facts.bookingType !== 'Import') return
   for (const [area, box, read, slot] of boxes) {
     // 18 Dec: a detail printed anywhere on that BL counts as there (the box can run on beside or below where the reader stopped)
@@ -110,7 +132,7 @@ function ownChecks(own: OwnDetails | null, facts: BookingFacts, boxes: OwnBox[],
     const tk = String(box).toUpperCase().replace(/[^A-Z0-9]/g, '')
     const wk = String(read._text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')
     const useBox = tk.includes(own.nameKey) || !wk.includes(own.nameKey)
-    for (const i of ownDetailIssues(useBox ? box : null, own, read._text)) issues.push({ area, text: issueText(i), slot, key: 'own' })
+    for (const i of ownDetailIssues(useBox ? box : null, own, read._text)) (slot === 'MBL' && i.problem === 'missing' && NOTE_PARTS.includes(i.part) ? notes : issues).push({ area, text: issueText(i), slot, key: 'own' })
   }
 }
 
@@ -144,10 +166,12 @@ function hblPartyChecks(hbl: BlRead, facts: BookingFacts, issues: Issue[], uncon
  * Containers printed on both the HBL and the SI go into Container info (blPair.ts).
  */
 export function planHblSi(hbl: BlRead, si: BlRead, facts: BookingFacts, now: BookingNow, own: OwnDetails | null): SyncPlan {
+  const other = otherShipment(hbl, facts)
   hbl = cleanRead(hbl); si = cleanRead(si)
   const issues: Issue[] = []
   const unconfirmed: Issue[] = []
-  ownChecks(own, facts, [['HBL delivery agent', hbl.delivery_agent_block ?? hbl.delivery_agent, hbl, 'HBL']], issues, unconfirmed)
+  const notes: Issue[] = []
+  ownChecks(own, facts, [['HBL delivery agent', hbl.delivery_agent_block ?? hbl.delivery_agent, hbl, 'HBL']], issues, unconfirmed, notes)
   hblPartyChecks(hbl, facts, issues, unconfirmed)
 
   const hs = compareHblSi(hbl, si)
@@ -182,7 +206,7 @@ export function planHblSi(hbl: BlRead, si: BlRead, facts: BookingFacts, now: Boo
     if (v == null || String(v).trim() === '' || !blank(now[f])) continue
     patch[f] = typeof v === 'string' ? v.trim() : v
   }
-  return { issues, unconfirmed, patch, ready: issues.length === 0 && unconfirmed.length === 0 }
+  return { issues, unconfirmed, notes, other, patch, ready: !other && issues.length === 0 && unconfirmed.length === 0 }
 }
 
 /** The booking field a BL value can go on (SQL 1499 bl_use_value), when nothing on the other BL says otherwise. */

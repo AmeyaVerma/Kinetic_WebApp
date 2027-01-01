@@ -55,6 +55,7 @@ import { OwedNote } from '../components/ops/OwedNote'
 import { PayablesPage } from './PayablesPage'
 import { RksInvoiceReports } from '../components/invoicing/RksInvoiceReports'
 import { useSearchParams } from 'react-router-dom'
+import { PF_TO_PAY } from '../lib/myWork'
 import { DocsMissingCell } from '../components/invoicing/DocsMissing'
 import { containerShort } from '../lib/containerLabel'
 import { docsMissingFor, docsMissingTarget, docsTabHref, type DocsMissingRow } from '../lib/docsMissing'
@@ -179,7 +180,8 @@ export function AccountsPage() {
     const t = new URLSearchParams(window.location.search).get('type')
     return (TYPE_CHIPS as readonly string[]).includes(t ?? '') ? (t as (typeof TYPE_CHIPS)[number]) : 'All'
   })
-  const [status, setStatus] = useBackState('accounts.status', 'All')
+  // A28: Home opens the list on one status (?status=Not sent for approval)
+  const [status, setStatus] = useBackState('accounts.status', () => { const s = new URLSearchParams(window.location.search).get('status'); return s && ([...RKS_STATUSES, PF_TO_PAY] as string[]).includes(s) ? s : 'All' })
   const [zoho, setZoho] = useBackState<(typeof ZOHO_FILTERS)[number]>('accounts.zoho', 'All')
   const [showTest, setShowTest] = useBackState('accounts-page.showTest', false)
   const [range, setRange] = useBackState<DateRange>('accounts.range', 'any')
@@ -331,7 +333,7 @@ export function AccountsPage() {
   const statusOf = useCallback((r: InvoiceRow): string => r.note ? r.status : (rks ? proformaState(r, pfBal.get(r.id), askedOf(appr, r.id), today) : null) ?? (rks ? (appr.get(r.id)?.request?.status === 'Waiting' && r.status !== 'Cancelled' ? 'Pending approval' : rksStatus(r, bal.get(r.id), today)) : r.status), [rks, bal, pfBal, today, appr])
   // the money still to come on a proforma the customer can pay; one with no approval owes nothing yet
   const pfLeft = useCallback((r: InvoiceRow): number | undefined => (pfBal.has(r.id) && !NOT_OWED_YET.includes(statusOf(r)) ? pfBal.get(r.id) : undefined), [pfBal, statusOf])
-  const statuses = useMemo(() => (rks ? ['All', ...RKS_STATUSES, ...(notes.length ? [ON_SOA] : [])] : ['All', ...ALL_STATUSES, ...Array.from(new Set(live.map((r) => r.status))).filter((x) => !ALL_STATUSES.includes(x)).sort()]), [live, rks, notes])
+  const statuses = useMemo(() => (rks ? ['All', ...RKS_STATUSES, PF_TO_PAY, ...(notes.length ? [ON_SOA] : [])] : ['All', ...ALL_STATUSES, ...Array.from(new Set(live.map((r) => r.status))).filter((x) => !ALL_STATUSES.includes(x)).sort()]), [live, rks, notes])
   const [dFrom, dTo] = range === 'this' || range === 'last' ? monthBounds(range, today) : range === 'custom' ? [from, to] : ['', '']
 
   const shown = useMemo(() => {
@@ -341,7 +343,7 @@ export function AccountsPage() {
     return list.filter((r) => {
       if (r.note && (tile || zoho !== 'All')) return false
       if (typeChip !== 'All' && typeOf(r) !== typeChip) return false
-      if (status !== 'All' && statusOf(r) !== status) return false
+      if (status === PF_TO_PAY ? !(r.doc_kind === 'Proforma' && ['Unpaid', 'Overdue', 'Part paid'].includes(statusOf(r))) : status !== 'All' && statusOf(r) !== status) return false
       if (zoho !== 'All' && zohoWord(r) !== zoho) return false
       if (dFrom && (r.invoice_date ?? '') < dFrom) return false
       if (dTo && (r.invoice_date ?? '').slice(0, 10) > dTo) return false

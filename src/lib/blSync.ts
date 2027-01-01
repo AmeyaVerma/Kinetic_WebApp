@@ -11,7 +11,7 @@ import { supabase } from './supabaseClient'
 import { fillContainersFromBls, type FillResult } from './blRules'
 import type { DocFile } from './ffDocs'
 import { runBlCheck, type BlCheck } from './blReader'
-import { planBlSync, SYNC_FIELDS, SYNC_LABEL, type BookingNow, type Issue, type SyncPlan, type UseBl } from './blSyncPlan'
+import { OTHER_SHIPMENT, planBlSync, SYNC_FIELDS, SYNC_LABEL, type BookingNow, type Issue, type SyncPlan, type UseBl } from './blSyncPlan'
 import { ownBlDetails } from './blOwn'
 import type { BookingFacts } from './blCompare'
 import type { BlRead } from './blParse'
@@ -43,6 +43,10 @@ export async function hasSomethingToSync(ffId: string, hbl: BlRead, second: BlRe
  * The second document the HBL is checked against: the MBL's check, or (19 Dec) the SI's read when the booking has an SI and no MBL
  * (id null, key the SI file's id and the reader's version).
  */
+/** kr/149: "Take the containers anyway", on a BL that looks like another shipment. Only Container info; with no second BL the HBL's own containers. */
+export const takeContainers = (ffId: string, hbl: BlCheck, second: SecondDoc | null, plan: SyncPlan | null): Promise<SyncOutcome> =>
+  applyBlSync(ffId, hbl, second ?? { id: null, read: hbl.read }, plan ?? { issues: [{ area: 'HBL', text: OTHER_SHIPMENT, slot: 'HBL' }], unconfirmed: [], notes: [], other: true, patch: {}, ready: false }, 'manual', { containersOnly: true })
+
 export interface SecondDoc { id: string | null; read: BlRead; key?: string }
 
 /**
@@ -62,7 +66,7 @@ export async function applyBlSync(ffId: string, hbl: BlCheck, second: SecondDoc,
     autoDone.set(key, p)
     return p
   }
-  return applyNow(ffId, hbl, second, use, source, source === 'manual' ? plan.unconfirmed : null)
+  return applyNow(ffId, hbl, second, use, source, opts?.containersOnly ? plan.issues : source === 'manual' ? plan.unconfirmed : null)
 }
 async function applyNow(ffId: string, hbl: BlCheck, second: SecondDoc, plan: SyncPlan, source: 'auto' | 'manual' | 'backfill', issues: Issue[] | null): Promise<SyncOutcome> {
   const before = await boxes(ffId)
@@ -166,6 +170,7 @@ async function oneBooking(s: ShipRow, onProgress: (m: string) => void, source: '
   const h = reads.HBL!; const m = reads.MBL!
   const rows = await boxes(s.id)
   const plan = planBlSync(h.read, m.read, factsOf(s, rows), await bookingNow(s.id), ownBlDetails())
+  if (plan.other) return { id: s.id, ref, status: 'discrepancies', detail: [OTHER_SHIPMENT, ...plan.issues.map((x) => `${x.area}: ${x.text}`)] }
   // 19 Dec: containers printed on both BLs go into Container info even when something else disagrees
   const boxesOnly = async (): Promise<string[]> => {
     if (!(await containersToAdd(s.id, h.read, m.read))) return []
