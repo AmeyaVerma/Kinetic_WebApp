@@ -1,6 +1,6 @@
 import { stopAtBadDate } from '../../lib/badDate'
 import { useLeaveGuard } from '../../lib/cfs/leaveGuard'
-import { useEffect, useRef, useMemo, useState } from 'react'
+import { useEffect, useRef, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -11,10 +11,11 @@ import { askText } from '../../components/ui/askText'
 import { useYard } from '../../lib/cfs/yard'
 import { useCfsTenant, useConfig, usePartners, useRows, addDays, daysBetween, fmtDate, inr, todayIso } from '../../lib/cfs/core'
 import { containerServices, groupServices, perTeu, standardRate, storageDays, teuOf, TEU_NOTE, inWords, STANDARD_NOTE, type Billed, type ChargeDef, type Slab, type SvcBox, type TAddonD, type TLineD } from '../../lib/cfs/charges'
+import { InvoiceSheet } from '../../components/cfs/InvoiceSheet'
 import { Area, Card, ErrorLine, Input, Lab, Note, Select, useCan } from '../../components/cfs/ui'
 import { AddChargeModal, AddZohoPartyModal, Pick } from '../../components/cfs/Pickers'
 import type { InvContV, InvFull, InvLineV } from './CfsInvoicePrint'
-import { FxPdfButtons, FxPdfPreview, useFedrexCompany } from '../../components/cfs/FxPdf'
+import { FxPdfButtons, useFedrexCompany } from '../../components/cfs/FxPdf'
 import { fedrexInvoiceDoc, fxLines, fxSummary } from '../../lib/cfs/fedrexDoc'
 import { FxPaidSidebar, PAID_GREEN } from '../../components/cfs/FxPaidSidebar'
 import { TdsHoldNote } from '../../components/cfs/FxTds'
@@ -54,6 +55,7 @@ export function CfsInvoicePage() {
   const [f, setF] = useState({ proforma_no: '', branch: '', partner_code: '', invoice_no: '', invoice_date: todayIso(), delivery: todayIso(), jo: '', lot: '', party: '', gst_mode: 'intra', place: 'Maharashtra (27)', irn: '', remarks: '', rcm: 'No', payment_mode: 'NEFT/RTGS' })
   const [lines, setLines] = useState<DLine[]>([]); const [conts, setConts] = useState<InvContV[]>([]); const [notes, setNotes] = useState<string[]>([])
   const [lots, setLots] = useState<{ id: string; lot_no: number }[]>([])
+  const [loaded, setLoaded] = useState(''); const openedFor = useRef('') // which saved state is on the screen
   const [editing, setEditing] = useState(false); const [rev, setRev] = useState(0); const [addPick, setAddPick] = useState('')
   // 20 Dec: "+ Add new" from the billing party and charge pickers
   const [addCust, setAddCust] = useState<string | null>(null); const [addChg, setAddChg] = useState<string | null>(null)
@@ -61,7 +63,7 @@ export function CfsInvoicePage() {
   useEffect(() => { if (isNew) return; void (async () => {
     const a = await supabase.from('cfs_invoices').select('*').eq('id', id).maybeSingle(); setInv(a.data as InvFull | null)
     const b = await supabase.from('cfs_invoice_lines').select('*').eq('invoice_id', id).order('sr'); setSaved((b.data as InvLineV[]) ?? [])
-    const c = await supabase.from('cfs_invoice_containers').select('*').eq('invoice_id', id).order('sr'); setSavedC((c.data as InvContV[]) ?? [])
+    const c = await supabase.from('cfs_invoice_containers').select('*').eq('invoice_id', id).order('sr'); setSavedC((c.data as InvContV[]) ?? []); setLoaded(`${id}:${rev}`)
   })() }, [id, isNew, rev])
   const jo = y.list.find((j) => j.id === f.jo)
   const hasBl = useHasBl(isNew || editing ? f.jo || null : inv?.job_order_id ?? null)
@@ -275,6 +277,16 @@ export function CfsInvoicePage() {
     setConts(savedC.map((c) => ({ ...c, id: c.container_id ?? boxOfNo.get(c.container_no) ?? '' }))); setNotes([]); setEditing(true)
     stale.current = savedC.some((c) => { const b = y.rows.find((r) => r.c.id === (c.container_id ?? boxOfNo.get(c.container_no)))?.c; return !!b && !b.cfs_out_date && ((b.free_days != null && b.free_days !== c.free_days) || b.cfs_in_date !== c.gate_in) })
   }
+  // Siddharth, 1 Jan: an invoice opens on the invoice screen, as at RKS, ready to change; the PDF is behind its button. Approved, with the approvers or with money on it, it opens to read.
+  const mayEdit = !!inv && inv.status === 'draft' && !(inv as InvFull & { deleted_at?: string | null }).deleted_at && inv.paid_amount <= 0 && can('cfs.invoices.use')
+  const opensToEdit = mayEdit && !inv?.approved_at && asked !== undefined && asked?.status !== 'Waiting'
+  const byItself = useRef(false)
+  useEffect(() => { setEditing(false) }, [id, rev]) // sent, paid, taken back: read again first
+  useEffect(() => { if (editing && byItself.current && !opensToEdit) setEditing(false) }, [editing, opensToEdit]) // with the approvers since
+  useEffect(() => {
+    if (isNew || loaded !== `${id}:${rev}` || inv?.id !== id || y.loading || openedFor.current === loaded || !opensToEdit || editing) return
+    openedFor.current = loaded; byItself.current = true; startEdit()
+  }, [loaded, opensToEdit, y.loading, editing]) // eslint-disable-line react-hooks/exhaustive-deps
   const fx = useFedrexCompany()
   // drawn once, when all it prints is there: each redraw holds the page for a moment
   const doc = useMemo(() => {
@@ -283,7 +295,9 @@ export function CfsInvoicePage() {
     return fedrexInvoiceDoc({ ...(inv as unknown as Parameters<typeof fedrexInvoiceDoc>[0]), jo_no: j?.jo_no ?? null, jo_type: j?.jo_type ?? null }, saved as unknown as Parameters<typeof fedrexInvoiceDoc>[1], savedC, fx.co, fx.partner(inv.partner_code))
   }, [inv, saved, savedC, fx.co, fx.loading, y.loading, y.all]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!isNew && inv && !editing) {
+  const changed = editing && !!base.current && base.current !== state
+  const opened = (sheet: ReactNode) => {
+    if (!inv || inv.id !== id) return <ErrorLine msg={err} />
     const x = inv as InvFull & { deleted_at?: string | null; delete_reason?: string | null; deleted_by_name?: string | null; proforma_no?: string | null }
     const due = toReceive(inv, credits); const credited = credits.get(inv.id) ?? 0
     const title = x.deleted_at ? `Deleted draft ${x.proforma_no || inv.invoice_no}` : inv.status === 'draft' ? `Proforma ${x.proforma_no || inv.invoice_no}` : `Tax invoice ${inv.invoice_no}`
@@ -298,8 +312,9 @@ export function CfsInvoicePage() {
         <PageHeader title={title} subtitle={`${inv.customer_name} · ${inv.partner_code}${inv.status === 'draft' && !x.deleted_at ? ` · the tax invoice number is given when it is issued` : ''}`} actions={<>
           {open?.for_me && <Button onClick={() => nav(`${FX_APPROVALS}?open=${open.id}`)}>Approve or reject</Button>}
           {open && useIt && <Button variant="secondary" onClick={() => void takeBack()}>Take back</Button>}
-          {waits && !open && asked !== undefined && useIt && <Button onClick={() => setSending('')}>{asked && asked.status !== 'Withdrawn' ? 'Send again' : 'Send for approval'}</Button>}
-          {!x.deleted_at && inv.status === 'draft' && useIt && <>{inv.paid_amount <= 0 && <Button variant="secondary" onClick={startEdit}>Edit draft</Button>}{due >= SMALL ? <Button className={PAID_GREEN} onClick={() => setPayOpen(true)}>Paid</Button> : <><Button variant="secondary" onClick={() => setPayOpen(true)}>Payments</Button>{!waits && <Button disabled={held} title={held ? 'Waits for a TDS declaration, see below' : undefined} onClick={() => setIssueOpen(true)}>Issue tax invoice</Button>}</>}</>}
+          {waits && !open && asked !== undefined && useIt && <Button disabled={changed} title={changed ? 'Save the draft first' : undefined} onClick={() => setSending('')}>{asked && asked.status !== 'Withdrawn' ? 'Send again' : 'Send for approval'}</Button>}
+          {editing && <Button variant={changed ? 'primary' : 'secondary'} onClick={save} disabled={!changed || drafting || hasBl === false}>Save draft</Button>}
+          {!x.deleted_at && inv.status === 'draft' && useIt && <>{!editing && !opensToEdit && inv.paid_amount <= 0 && <Button variant="secondary" onClick={() => { byItself.current = false; startEdit() }}>Edit draft</Button>}{due >= SMALL ? <Button className={PAID_GREEN} disabled={changed} title={changed ? 'Save the draft first' : undefined} onClick={() => setPayOpen(true)}>Paid</Button> : <><Button variant="secondary" onClick={() => setPayOpen(true)}>Payments</Button>{!waits && <Button disabled={held} title={held ? 'Waits for a TDS declaration, see below' : undefined} onClick={() => setIssueOpen(true)}>Issue tax invoice</Button>}</>}</>}
           {!x.deleted_at && inv.status === 'issued' && (due >= SMALL && useIt ? <Button className={PAID_GREEN} onClick={() => setPayOpen(true)}>Paid</Button> : <Button variant="secondary" onClick={() => setPayOpen(true)}>Payments</Button>)}
           {!x.deleted_at && inv.status === 'issued' && useIt && <Button variant="secondary" onClick={cancel}>Cancel invoice</Button>}
           {!x.deleted_at && inv.status === 'draft' && admin && <Button variant="secondary" onClick={() => void delDraft()}>Delete draft</Button>}
@@ -316,14 +331,15 @@ export function CfsInvoicePage() {
           : <Note tone="amber">Not sent for approval yet. It can go to the customer once it is approved.</Note>)}
         {!x.deleted_at && inv.status === 'draft' && inv.approved_at && <Note tone="green">Approved by {inv.approved_by_name} on {fmtDate(inv.approved_at)}. A change to the draft needs a new approval.</Note>}
         {!x.deleted_at && inv.status === 'draft' && !waits && <Note tone="amber">Proforma: send this to the customer for payment. {held && due < 0.5 ? 'Paid in full. The tax invoice can be issued once the TDS declaration below is in.' : due >= 0.5 ? `₹ ${inr(due)} still to receive${inv.paid_amount > 0 ? ` (₹ ${inr(inv.paid_amount)} received)` : ''}. Press Paid and give the UTR and payment advice. The tax invoice can be issued once it is paid in full.` : 'Paid in full. Issue the tax invoice: it gets its number and is frozen.'}</Note>}
-        {!x.deleted_at && inv.status === 'draft' && inv.needs_refresh && <Note tone="red">The free days, dates or customs of a container changed after this proforma was made. Press Edit draft, check the days and the charges, and save it again.</Note>}
+        {!x.deleted_at && inv.status === 'draft' && inv.needs_refresh && <Note tone="red">The free days, dates or customs of a container changed after this proforma was made. {opensToEdit ? 'The days are worked out again below: check them and press Save draft.' : 'Press Edit draft, check the days and the charges, and save it again.'}</Note>}
         {!x.deleted_at && inv.status === 'draft' && hasBl === false && inv.job_order_id && <Note tone="red">The BL is not on the job order. Upload it first: without it this proforma cannot be changed or approved, and no tax invoice is made. <Link className="font-semibold underline" to={`/cfs/job-orders/${inv.job_order_id}`}>Open the job order</Link></Note>}
         {!x.deleted_at && inv.status === 'draft' && <TdsHoldNote late={tdsHold.rows} />}
         {inv.status === 'cancelled' && <Note tone="red">Cancelled: {inv.cancel_reason}</Note>}
         {inv.status === 'issued' && <Note>{due < 0.5 ? 'Paid in full.' : `₹ ${inr(due)} due of ₹ ${inr(inv.total)}${inv.paid_amount > 0 ? `, ₹ ${inr(inv.paid_amount)} received` : ''}${credited ? `, ₹ ${inr(Math.abs(credited))} ${credited > 0 ? 'credited' : 'debited'} by notes` : ''}.`}</Note>}
         {!x.deleted_at && inv.status !== 'cancelled' && fx.missing.length > 0 && <Note tone="amber">Not on the invoice yet: {fx.missing.join(', ')}. {can('cfs.settings.use') ? <>Type them once in <Link className="font-semibold underline" to="/cfs/settings?tab=company">Settings, Company</Link>.</> : 'An Admin types them once in Settings, Company.'}</Note>}
-        {!x.deleted_at && <SalePurchase inv={inv} lines={saved} boxes={savedC.map((c) => c.container_no)} closed={!!y.all.find((j) => j.id === inv.job_order_id)?.closed} />}
-        <Card pad={false}><div className="p-3"><FxPdfPreview doc={doc} /></div></Card>
+        {changed && <Note tone="amber">Changed, not saved yet. The PDF shows what is saved.{inv.approved_at || open ? ' Saving means it has to be approved again.' : ''}</Note>}
+        {editing ? sheet : <InvoiceSheet inv={inv} jo={y.all.find((j) => j.id === inv.job_order_id)?.jo_no ?? null} joId={inv.job_order_id} lines={saved} conts={savedC} />}
+        <div className="mt-5">{!x.deleted_at && <SalePurchase inv={inv} lines={saved} boxes={savedC.map((c) => c.container_no)} closed={!!y.all.find((j) => j.id === inv.job_order_id)?.closed} />}</div>
         {sending !== null && <Modal open onClose={() => setSending(null)} title="Send for approval" subtitle="It goes to all approvers. The first yes or no counts." footer={<div className="flex gap-2"><Button variant="secondary" onClick={() => setSending(null)}>Cancel</Button><Button onClick={() => void send()}>Send</Button></div>}>
           <Lab label="Note for the approver, optional"><Area rows={3} maxLength={1000} value={sending} onChange={(e) => setSending(e.target.value)} /></Lab></Modal>}
         {payOpen && <FxPaidSidebar what={{ side: 'in', inv: { ...inv, proforma_no: x.proforma_no ?? null }, credit: credited }} onClose={() => setPayOpen(false)} onChanged={() => setRev((r) => r + 1)} />}
@@ -335,11 +351,8 @@ export function CfsInvoicePage() {
   const partnerList = partners.rows.filter((x) => x.active)
   const candidates = y.list.filter((j) => (!f.partner_code || j.partner_code === f.partner_code) && !j.closed && !j.cancelled_at)
   const poor = (l: DLine) => l.rate === '' || l.note
-  return (
+  const sheet = (
     <div onInput={() => setTouched(true)}>
-      <div className="mb-1 text-[13px] text-mut"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / New</div>
-      <PageHeader title={editing ? `Edit proforma ${inv?.proforma_no || inv?.invoice_no}` : ext ? 'Storage extension' : 'New proforma'} subtitle={ext ? 'Pick the new Storage upto date. Only the days after the last billed day are charged.' : 'Charges come from the customer’s tariff. The tax invoice follows once it is paid.'} actions={<Button onClick={save} disabled={drafting || (!!jo && hasBl === false)}>Save proforma</Button>} />
-      <ErrorLine msg={err} />
       {jo && hasBl === false && <Note tone="red">{noBlText(jo.jo_no)} <Link className="font-semibold underline" to={`/cfs/job-orders/${jo.id}`}>Open the job order</Link></Note>}
       {dup && <Note tone="red">Proforma number {piNo} is already used.</Note>}
       {openStorage && charged > 0 && <Note tone="red">{openText} {openStorage.open_id && <Link className="font-semibold underline" to={`/cfs/invoices/${openStorage.open_id}`}>Open {openStorage.open_no}</Link>}</Note>}
@@ -388,6 +401,15 @@ export function CfsInvoicePage() {
       {addChg !== null && <AddChargeModal initial={addChg} onClose={() => setAddChg(null)} onDone={(d) => { setLines((p) => mergeSameItems([...p, ...linesFor(d)])); defs.reload(); setAddChg(null) }} />}
       {tariffOpen && tid && <AddTariffModal title={tariffNow ? `${tariffNow.customer_name} · ${tariffNow.partner_code} v${tariffNow.version}` : 'Tariff'} charges={tariffCharges(tid, { lines: tLines.rows, addons: tAdd.rows, boxes: boxesOf(), delivery: (jo?.delivery_type ?? null) as 'loaded' | 'destuff' | null, joType: jo?.jo_type, names: defName })} have={lines.map((l) => l.description)} onClose={() => setTariffOpen(false)} onAdd={(add) => { setLines((p) => mergeSameItems([...p, ...add.map((c) => ({ description: c.label, charge_code: c.code, qty: String(c.qty), rate: c.rate == null ? '' : String(c.rate), note: c.rate == null ? 'no price in the tariff: type it' : c.note ?? '', container_id: null }))])); setTariffOpen(false) }} />}
     </div>
+  )
+  if (!isNew) return opened(sheet)
+  return (
+    <>
+      <div className="mb-1 text-[13px] text-mut"><Link to="/cfs/invoices" className="hover:underline">Sales invoices</Link> / New</div>
+      <PageHeader title={editing ? `Edit proforma ${inv?.proforma_no || inv?.invoice_no}` : ext ? 'Storage extension' : 'New proforma'} subtitle={ext ? 'Pick the new Storage upto date. Only the days after the last billed day are charged.' : 'Charges come from the customer’s tariff. The tax invoice follows once it is paid.'} actions={<Button onClick={save} disabled={drafting || (!!jo && hasBl === false)}>Save proforma</Button>} />
+      <ErrorLine msg={err} />
+      {sheet}
+    </>
   )
 }
 

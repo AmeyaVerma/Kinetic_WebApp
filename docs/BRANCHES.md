@@ -40,6 +40,7 @@ Nothing goes into `main` before Siddharth has said yes to that branch. Fedrex De
 | 028 | `fr/028-gst-address-top` | Proforma and tax invoice: the GST registered address under the head office, no longer a term | Fedrex Dev | none | merged and live, 31 Dec | papers test, proformas made on a built local copy | "Release: ... (Fedrex 028)" |
 | 029 | `fr/029-storage-paid-till` | Storage paid till per container, storage extension from the day after it, no second storage invoice while the last is unpaid | Fedrex Dev | 3926 | merged and live, 1 Jan | database test, click-through on a built local copy | "Release: ... (Fedrex 029)" |
 | 030 | `fr/030-free-days-on-draft` | A proforma follows the free days of its container; changed days are worked out again on Edit draft | Fedrex Dev | 3927 | built, waits for approval | database test, click-through on a built local copy | |
+| 031 | `fr/031-invoice-screen` | An invoice opens on the invoice screen as at RKS, ready to change; the PDF is behind its button (on top of 030) | Fedrex Dev | none | built, waits for approval | click-through on a built local copy | |
 
 ## Kin/Rks (kr)
 
