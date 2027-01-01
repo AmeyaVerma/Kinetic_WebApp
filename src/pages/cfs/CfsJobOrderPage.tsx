@@ -1,3 +1,4 @@
+import { useSeesProfit } from '../../lib/cfs/profitView'
 import { useFlip, useFull, useStack } from '../../components/ui/useTouches'
 import { stopAtBadDate } from '../../lib/badDate'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -13,7 +14,6 @@ import { lifecycle, summary } from '../../lib/cfs/lifecycle'
 import { useJoExtras, missingColumn } from './jo/data'
 import { OtherBillingCard } from '../../components/cfs/FxOtherBilling'
 import { otherTotal, useOtherBilling } from '../../lib/cfs/otherBilling'
-import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { LifecycleTab } from './jo/LifecycleTab'
 import { OverviewTab, InvoicingTab, CommentsTab, HistoryTab, type Ev } from './jo/Tabs'
 import { isoCheck, pasteContainers, MAX_BOX_KG } from './jo/containers'
@@ -400,7 +400,7 @@ export function CfsJobOrderPage() {
     if (data?.signedUrl) window.open(data.signedUrl, '_blank')
   }
 
-  const seesOther = useIsAdminView(); const other = useOtherBilling(seesOther && !!jo, jo?.id)
+  const seesOther = useSeesProfit(); const other = useOtherBilling(seesOther && !!jo, jo?.id)
   const steps = useMemo(() => (jo ? lifecycle({ jo, cs, files, invoices: ex.invoices, bills: ex.bills, nocs: ex.nocs, eta: jo.eta, ...(seesOther ? { other: other.rows.map((o) => o.spent_on) } : {}) }, ex.steps, todayIso()) : []), [jo, cs, files, ex.invoices, ex.bills, ex.nocs, ex.steps, seesOther, other.rows])
   const sum = useMemo(() => summary(steps), [steps])
 
@@ -493,7 +493,7 @@ export function CfsJobOrderPage() {
       {jo && <div className="mb-5"><Tabs tabs={tabs} active={tab} onChange={go} /></div>}
 
       <div role="tabpanel" key={tab} className="space-y-4">
-        {jo && tab === 'overview' && <OverviewTab jo={jo} cs={cs} steps={steps} invoices={ex.invoices} bills={ex.bills} files={files} admin={isAdmin} other={seesOther ? otherTotal(other.rows) : 0} go={go} />}
+        {jo && tab === 'overview' && <OverviewTab jo={jo} cs={cs} steps={steps} invoices={ex.invoices} bills={ex.bills} files={files} admin={isAdmin} profit={seesOther} other={seesOther ? otherTotal(other.rows) : 0} go={go} />}
 
         {show('details') && (<>
           <Card title="Job order" right={jo ? `Saved ${fmtDT(jo.updated_at)}` : 'Not saved yet'}>

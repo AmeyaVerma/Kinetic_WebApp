@@ -1,3 +1,4 @@
+import { useSeesProfit } from '../../lib/cfs/profitView'
 import { stopAtBadDate } from '../../lib/badDate'
 import { useProformaStates } from '../../lib/cfs/proformaApproval'
 import { useLinkGaps } from '../../lib/cfs/billSales'
@@ -60,7 +61,7 @@ export function CfsInvoicesPage() {
   const due = (i: Inv) => invoiceDue(i, credits)
   const [pay, setPay] = useState<Inv | null>(null); const [adding, setAdding] = useState(false)
   const live = invs.rows.filter((i) => i.status === 'issued')
-  const showMargin = can('cfs.margin.view')
+  const showMargin = useSeesProfit()
   const admin = useIsAdminView()
   const inTab = useInTab()
   const [report, setReport] = useBackState<ReportView>('fx-inv-reports.view', 'status')
@@ -87,7 +88,7 @@ export function CfsInvoicesPage() {
     bills.rows.forEach((b) => { const d = billDue(b); if (d < SMALL) return; const a = m.get(b.vendor_name) ?? [0, 0, 0, 0]; a[ageBucket(daysBetween(b.bill_date, todayIso()) ?? 0)] += d; m.set(b.vendor_name, a) })
     return [...m.entries()].sort()
   }, [bills.rows])
-  const other = useOtherBilling(admin && tab === 'margin')
+  const other = useOtherBilling(showMargin && tab === 'margin')
   const margin = useMemo(() => y.list.map((j) => {
     const rev = live.filter((i) => i.job_order_id === j.id).reduce((s, i) => s + i.subtotal - notes.rows.filter((n) => n.invoice_id === i.id && n.status === 'approved').reduce((t, n) => t + (n.kind === 'credit' ? n.amount : -n.amount), 0), 0)
     const cost = bills.rows.filter((b) => b.job_order_id === j.id && billCounts(b)).reduce((s, b) => s + b.subtotal, 0)
@@ -132,7 +133,7 @@ export function CfsInvoicesPage() {
       <ErrorLine msg={err ?? invs.error} />
       <div className="mb-4 grid items-start gap-4 empty:hidden lg:grid-cols-2">{tab === 'inv' && <TdsPendingCard limit={3} again={allInvs.rows} onShowAll={() => { setReport('tds_pending'); setTab('reports') }} />}
         {noZoho.length > 0 && !inTab && <NotInZohoCard limit={3} onShowAll={() => { setOnlyNoZoho(true); setTab('inv') }} />}</div>
-      <Pills value={tab} onChange={setTab} items={[{ key: 'inv', label: 'Invoices', n: invs.rows.length }, { key: 'advances', label: 'Advances and deposits' }, { key: 'notes', label: 'Credit and debit notes', n: notes.rows.length }, { key: 'reports', label: 'Reports' }, { key: 'age', label: 'Outstanding and payable' }, ...(showMargin ? [{ key: 'margin' as const, label: 'Margin (Admin)' }] : []), ...(admin && deleted.length ? [{ key: 'deleted' as const, label: 'Deleted drafts', n: deleted.length }] : [])]} />
+      <Pills value={tab} onChange={setTab} items={[{ key: 'inv', label: 'Invoices', n: invs.rows.length }, { key: 'advances', label: 'Advances and deposits' }, { key: 'notes', label: 'Credit and debit notes', n: notes.rows.length }, { key: 'reports', label: 'Reports' }, { key: 'age', label: 'Outstanding and payable' }, ...(showMargin ? [{ key: 'margin' as const, label: 'Margin' }] : []), ...(admin && deleted.length ? [{ key: 'deleted' as const, label: 'Deleted drafts', n: deleted.length }] : [])]} />
       {tab === 'inv' && (
         <>
           <div className="pill-row mb-4 flex flex-wrap items-center justify-between gap-2 text-[13px] text-mut"><div className="flex flex-wrap items-center gap-3"><Pills value={st} onChange={setSt} items={[{ key: 'all', label: 'All', n: invs.rows.length }, ...(cfg.map.proforma_approval !== 'off' ? [{ key: 'approve' as const, label: 'Not approved', n: invs.rows.filter(waits).length }] : []), ...(['proforma', 'due', 'paid', 'cancelled'] as const).map((k) => ({ key: k, label: { proforma: 'Proforma', due: 'To receive', paid: 'Paid', cancelled: 'Cancelled' }[k], n: invs.rows.filter((i) => stateOf(i) === k).length })), ...(seeBills ? [{ key: 'nobill' as const, label: 'No purchase bill', n: invs.rows.filter((i) => noBill.has(i.id)).length }] : [])]} /><Input className="max-w-[260px]" placeholder="Number, customer, BL or job order" value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -161,10 +162,10 @@ export function CfsInvoicesPage() {
       {tab === 'age' && <div className="space-y-5">{ageTable('Outstanding from customers (by invoice age)', ageing)}{can('cfs.bills.view') && ageTable('Payable to vendors (by bill age)', payable)}</div>}
       {tab === 'margin' && showMargin && (
         <>
-          <Note>Margin = invoiced amount before GST (less approved credit notes) minus purchase bills linked to the job order{admin ? ' and its other billing' : ''}. Per container is the job order margin split evenly. Admin only.</Note>
+          <Note>Margin = invoiced amount before GST (less approved credit notes) minus purchase bills linked to the job order and its other billing. Per container is the job order margin split evenly. Only for the people who may see profit.</Note>
           <ErrorLine msg={other.error} />
-          <Table head={['Job order', 'Customer', 'Invoiced', 'Bills', ...(admin ? ['Other billing'] : []), 'Margin', 'Boxes', 'Per container']} empty="No invoices or bills linked to job orders yet.">
-            {margin.map((m) => <Tr key={m.j.id} onClick={() => nav(`/cfs/job-orders/${m.j.id}`)}><Td bold>{m.j.jo_no}</Td><Td>{m.j.customer_name}</Td><Td right>{inr(m.rev)}</Td><Td right>{inr(m.cost)}</Td>{admin && <Td right>{m.oth ? inr(m.oth) : ''}</Td>}<Td right><span className={profitTone(m.margin)}>{inr(m.margin)}</span></Td><Td right>{m.n}</Td><Td right>{m.n ? <span className={profitTone(m.margin / m.n)}>{inr(m.margin / m.n)}</span> : ''}</Td></Tr>)}
+          <Table head={['Job order', 'Customer', 'Invoiced', 'Bills', 'Other billing', 'Margin', 'Boxes', 'Per container']} empty="No invoices or bills linked to job orders yet.">
+            {margin.map((m) => <Tr key={m.j.id} onClick={() => nav(`/cfs/job-orders/${m.j.id}`)}><Td bold>{m.j.jo_no}</Td><Td>{m.j.customer_name}</Td><Td right>{inr(m.rev)}</Td><Td right>{inr(m.cost)}</Td><Td right>{m.oth ? inr(m.oth) : ''}</Td><Td right><span className={profitTone(m.margin)}>{inr(m.margin)}</span></Td><Td right>{m.n}</Td><Td right>{m.n ? <span className={profitTone(m.margin / m.n)}>{inr(m.margin / m.n)}</span> : ''}</Td></Tr>)}
           </Table>
         </>
       )}

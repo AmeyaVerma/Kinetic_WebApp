@@ -1,3 +1,4 @@
+import { useSeesProfit } from '../../lib/cfs/profitView'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -28,6 +29,7 @@ export function SalePurchase({ inv, lines, boxes, closed }: { inv: { id: string;
   const l = useBillLinks({ invoice: inv.id }, !see)
   const defs = useRows<{ code: string; applies_to: string | null }>('cfs_charges', { select: 'code, applies_to' })
   const [pick, setPick] = useState(false); const [open, setOpen] = useState(false); const [file, setFile] = useState<File | null>(null); const [err, setErr] = useState<string | null>(null); const input = useRef<HTMLInputElement>(null)
+  const profit = useSeesProfit()
   if (!see) return null
   const off = async (b: BillLink) => { const r = await setBillLink(b.bill_id, inv.id, false); if (r.error) setErr(r.error); else { setErr(null); toast(r.said); l.reload() } }
   const side = sideBySide(l.rows, lines, boxes, (c) => defs.rows.find((d) => d.code === c)?.applies_to === 'purchase')
@@ -46,11 +48,11 @@ export function SalePurchase({ inv, lines, boxes, closed }: { inv: { id: string;
               <Td>{link && <button type="button" className="text-[12.5px] text-mut hover:underline" onClick={() => void off(b)}>Unlink</button>}</Td></Tr>) })}
         </Table>
         {l.rows.length > 0 && <>
-          <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3 text-[13.5px]"><span>Bought <b>₹ {inr(side.bought)}</b>, sold <b>₹ {inr(side.sold)}</b>, margin <b>₹ {inr(side.sold - side.bought)}</b> before GST</span>
-            {side.sold > 0 && <Chip tone={side.sold >= side.bought ? 'green' : 'red'}>{Math.round(((side.sold - side.bought) / side.sold) * 1000) / 10}%</Chip>}
-            {side.rows.some((r) => r.word === 'below') && <Chip tone="red">Sold below cost</Chip>}{side.rows.some((r) => r.word === 'not sold') && <Chip tone="amber">Bought, not on the sale</Chip>}
-            <button type="button" aria-expanded={open} className="font-medium text-acc hover:underline" onClick={() => setOpen(!open)}>{open ? 'Hide the charges' : 'Compare each charge'}</button></div>
-          {open && <div className="border-t border-line"><Table head={['Charge', 'Bought', 'Sold', 'Margin', '']}>
+          <div className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3 text-[13.5px]">{profit ? <span>Bought <b>₹ {inr(side.bought)}</b>, sold <b>₹ {inr(side.sold)}</b>, margin <b>₹ {inr(side.sold - side.bought)}</b> before GST</span> : <span>Bought <b>₹ {inr(side.bought)}</b> before GST</span>}
+            {profit && side.sold > 0 && <Chip tone={side.sold >= side.bought ? 'green' : 'red'}>{Math.round(((side.sold - side.bought) / side.sold) * 1000) / 10}%</Chip>}
+            {profit && side.rows.some((r) => r.word === 'below') && <Chip tone="red">Sold below cost</Chip>}{side.rows.some((r) => r.word === 'not sold') && <Chip tone="amber">Bought, not on the sale</Chip>}
+            {profit && <button type="button" aria-expanded={open} className="font-medium text-acc hover:underline" onClick={() => setOpen(!open)}>{open ? 'Hide the charges' : 'Compare each charge'}</button>}</div>
+          {profit && open && <div className="border-t border-line"><Table head={['Charge', 'Bought', 'Sold', 'Margin', '']}>
             {side.rows.map((r) => <Tr key={r.key}><Td>{r.name}</Td><Td right>{r.bought ? inr(r.bought) : ''}</Td><Td right>{r.sold ? inr(r.sold) : ''}</Td><Td right>{inr(r.sold - r.bought)}</Td>
               <Td>{r.word === 'below' ? <Chip tone="red">Sold below cost</Chip> : r.word === 'not sold' ? <Chip tone="amber">Not on the sale</Chip> : r.word === 'cost' ? <span className="text-[12.5px] text-mut">Cost only</span> : null}</Td></Tr>)}
             <Tr><Td bold>Total before GST</Td><Td right bold>{inr(side.bought)}</Td><Td right bold>{inr(side.sold)}</Td><Td right bold>{inr(side.sold - side.bought)}</Td><Td>{null}</Td></Tr>
@@ -116,10 +118,12 @@ export function FxPurchaseCompare({ invoiceId, main, phone, onSide }: { invoiceI
 }
 /** One line for the person who decides: what it cost, what is made on it. */
 export function PurchaseLine({ invoiceId, lines, boxes }: { invoiceId: string; lines: { charge_code?: string | null; description: string; amount: number }[]; boxes: string[] }) {
-  const l = useBillLinks({ invoice: invoiceId })
+  const l = useBillLinks({ invoice: invoiceId }), profit = useSeesProfit()
   if (l.loading || l.error) return null
   if (!l.rows.length) return <p className="border-b border-border px-3 py-2 text-fs-table text-text-muted md:px-5">No purchase bill with this proforma yet.</p>
-  const s = sideBySide(l.rows, lines, boxes, () => false); const low = s.rows.filter((r) => r.word === 'below').map((r) => r.name)
+  const s = sideBySide(l.rows, lines, boxes, () => false)
+  if (!profit) return <p className="border-b border-border px-3 py-2 text-fs-table text-text md:px-5">Bought ₹ {inr(s.bought)} before GST.</p>
+  const low = s.rows.filter((r) => r.word === 'below').map((r) => r.name)
   return <p className="border-b border-border px-3 py-2 text-fs-table text-text md:px-5">Bought ₹ {inr(s.bought)}, sold ₹ {inr(s.sold)}, margin <b className={s.sold < s.bought ? 'text-danger' : ''}>₹ {inr(s.sold - s.bought)}</b> before GST.{low.length > 0 && <span className="text-danger"> Sold below cost: {low.join(', ')}.</span>}</p>
 }
 function Paper({ path, name, lead }: { path: string; name: string; lead: ReactNode }) {
