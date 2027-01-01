@@ -1,7 +1,7 @@
 import { supabase } from './supabaseClient'
 import { rebateDirOf, type RebateDir } from './rebate'
 
-export { agentSideRebate, bookingRebate, buyMismatch, rebateDirOf, rebateLabel, type RebateDir } from './rebate'
+export { agentSideRebate, bookingRebate, finalSell, oceanOf, payableToLine, rebateDirOf, rebateHead, rebateLabel, type RebateDir } from './rebate'
 
 /**
  * Agent rates (Siddharth, 16 Dec 2026). One place for the card, the SOA screens and the statement.
@@ -23,6 +23,9 @@ export { agentSideRebate, bookingRebate, buyMismatch, rebateDirOf, rebateLabel, 
  * 20 Dec (Ameya, SQL 2270): an Incentive per unit on every row (prepaid and collect). Profit = Sell − Buy − Incentive everywhere
  * the rate profit is shown (booking rates, Rates tab, Finance estimated GP, unbilled jobs, agent money report). Admin only, like the rest.
  * The agent statements and SOA keep Sell − Buy: that is what the agent settles with us, and the incentive is our own cost.
+ *
+ * 1 Jan 2027 (Siddharth, SQL 4081): Sell is typed as Ocean freight and Incentive; together they are the final sell. Payable to line is worked out
+ *   (final sell − incentive + rebate), so the old check of Buy against Payable to line − Rebate is gone. See lib/rebate.
  */
 
 /** Rebate from the agent for one unit (or one total): as typed, never below 0; 0 on a prepaid shipment. */

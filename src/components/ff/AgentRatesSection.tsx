@@ -13,7 +13,7 @@ import { useDataStore } from '../../store/useDataStore'
 import { useAccess } from '../../lib/access'
 import { lossPerBox } from '../../lib/bookingChecks'
 import { useIsAdminView } from '../ui/AdminOnlyTag'
-import { agentProfit, agentRebate, bookingRebate, buyMismatch, INCENTIVE_COL, isPrepaidTerms, loadPartyNames, REBATE_COLS, rebateLabel, savedPayableToLine, type RebateDir } from '../../lib/agentRates'
+import { agentProfit, agentRebate, bookingRebate, finalSell, INCENTIVE_COL, isPrepaidTerms, loadPartyNames, oceanOf, payableToLine, REBATE_COLS, rebateHead, rebateLabel, savedPayableToLine, type RebateDir } from '../../lib/agentRates'
 import { profitTone } from '../../lib/profitTone'
 import { RollFigure } from './RollFigure'
 
@@ -32,14 +32,20 @@ import { RollFigure } from './RollFigure'
  * only in the Admin view, like the profit.
  * 22 Dec (Siddharth, the MD's bookings list): `simple` shows the same rows as Sell, Buy and Incentive only. Same load and the same save, so there
  * is one record: Payable to line and the rebate go back exactly as they were, and the Buy check still shows.
+ * 1 Jan 2027 (Siddharth): Sell is two boxes, Ocean freight and Incentive, and their sum is the final sell. Payable to line is never typed: final sell −
+ * incentive + rebate. After the save: final sell, buy, profit, incentive, payable to line, rebate to agent (lib/rebate).
  */
 interface Ctx { request_date: string; fx_rate: number | null; fx_date: string | null; fx_exact: boolean | null; types: { type: string; qty: number }[]; version: string | null; types_from?: 'containers' | 'booked_count' }
-interface Row { type: string; qty: number; currency: 'USD' | 'INR'; sell: number | null; buy: number | null; paid: number | null; rebate: number | null; incentive: number | null; savedQty: number | null; checkSplit: boolean }
+interface Row { type: string; qty: number; currency: 'USD' | 'INR'; ocean: number | null; /** the final sell: ocean freight + incentive */ sell: number | null; buy: number | null; /** worked out, never typed */ paid: number | null; rebate: number | null; incentive: number | null; savedQty: number | null; checkSplit: boolean }
 interface DbRow { container_type: string; currency: 'USD' | 'INR'; sell_rate: number; buy_rate: number; rebate_rate: number; line_paid_rate: number | null; saved_qty: number; check_split: boolean; rebate_direction?: string | null; rebate_party_id?: string | null; incentive_rate?: number | null }
 const MINUS = <span className="col-span-2 mt-1 block text-right text-[11px] font-semibold text-accent-coral" role="alert">A rate cannot be less than zero.</span>
 const blank0 = (v: number | null | undefined) => (v === null || v === undefined || Number(v) === 0 ? null : Number(v))
 interface Audit { id: string; container_type: string | null; field: string; old_value: string | null; new_value: string | null; changed_at: string }
 
+type TypedKey = 'ocean' | 'incentive' | 'buy' | 'rebate'
+/** What is typed, and what the saved rates show, in his order of 1 Jan. */
+type ShownKey = 'sell' | 'buy' | 'incentive' | 'paid' | 'rebate'
+const TONE: Record<TypedKey | ShownKey, string> = { ...AMT, ocean: AMT.sell }
 const norm = (s: string | null | undefined) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
 const sym = (c: string) => (c === 'INR' ? '₹' : 'USD ')
 
@@ -102,15 +108,16 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     const names = await loadPartyNames([br.partyId])
     const rb = { dir: br.dir, partyId: br.partyId, partyName: br.partyId ? names.get(br.partyId) ?? '' : '' }
     setReb(rb); setRebBase(JSON.stringify([rb.dir, rb.partyId]))
-    const terms = sh as { mbl_freight_terms: string | null; freight_terms: string | null } | null
-    setPrepaid(isPrepaidTerms(terms?.mbl_freight_terms, terms?.freight_terms))
+    const terms = sh as { mbl_freight_terms: string | null; freight_terms: string | null } | null, pre = isPrepaidTerms(terms?.mbl_freight_terms, terms?.freight_terms)
+    setPrepaid(pre)
     setNoTerms(!!terms && !(terms.mbl_freight_terms ?? '').trim() && !(terms.freight_terms ?? '').trim())
     const qty = new Map((cx?.types ?? []).map((t) => [t.type, t.qty]))
     const byType = new Map(dbRows.map((d) => [d.container_type, d]))
     const types = [...new Set([...qty.keys(), ...dbRows.map((d) => d.container_type)])].sort()
     const built: Row[] = types.map((t) => {
       const d = byType.get(t)
-      return { type: t, qty: qty.get(t) ?? 0, currency: d?.currency ?? 'USD', sell: blank0(d?.sell_rate), buy: blank0(d?.buy_rate), paid: d ? savedPayableToLine(d) : null, rebate: blank0(d?.rebate_rate), incentive: blank0(d?.incentive_rate), savedQty: d ? d.saved_qty : null, checkSplit: !!d?.check_split }
+      const ocean = oceanOf(Number(d?.sell_rate ?? 0), Number(d?.incentive_rate ?? 0))
+      return { type: t, qty: qty.get(t) ?? 0, currency: d?.currency ?? 'USD', ocean, sell: blank0(d?.sell_rate), buy: blank0(d?.buy_rate), paid: !d ? null : pre ? payableToLine(ocean, d.rebate_rate) : savedPayableToLine(d), rebate: blank0(d?.rebate_rate), incentive: blank0(d?.incentive_rate), savedQty: d ? d.saved_qty : null, checkSplit: !!d?.check_split }
     })
     setCtx(cx); setRows(built); setBase(JSON.stringify(built.map(core))); setLoading(false)
     if (agentId) {
@@ -139,35 +146,33 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
   }, [load])
   // who the rebate is with, by name: the picked party, else the agent on a From rebate
   const rebParty = reb.partyName || (reb.dir === 'from' ? agentParty.name || agentName || 'agent' : '')
-  const rebHead = rebateLabel(reb.dir, rebParty)
+  const rebHead = rebateHead(reb.dir, reb.partyId, rebParty)
   const fx = ctx?.fx_rate ? Number(ctx.fx_rate) : null
-  const patch = (type: string, p: Partial<Row>) => setRows(rows.map((r) => (r.type === type ? { ...r, ...p } : r)))
+  // the final sell and the payable follow what is typed
+  const patch = (type: string, p: Partial<Row>) => setRows(rows.map((x) => { if (x.type !== type) return x; const r = { ...x, ...p }; return { ...r, sell: finalSell(r.ocean, r.incentive), paid: payableToLine(r.ocean, r.rebate) } }))
 
-  const rebDir = reb.dir
   const calc = useMemo(() => {
     const per = rows.map((r) => {
-      const unitRebate = agentRebate(r.rebate, prepaid), expectedBuy = buyMismatch(r.buy, r.paid, r.rebate, prepaid, rebDir)
+      const unitRebate = agentRebate(r.rebate, prepaid)
       const sell = r.qty * (r.sell ?? 0), buy = r.qty * (r.buy ?? 0), paid = prepaid ? 0 : r.qty * (r.paid ?? 0), reb = r.qty * unitRebate, inc = r.qty * (r.incentive ?? 0)
       const profit = agentProfit(sell, buy, inc)
-      return { unitRebate, expectedBuy, sell, buy, paid, reb, inc, profit, profitUsd: toUsd(profit, r.currency, fx) }
+      return { unitRebate, sell, buy, paid, reb, inc, profit, profitUsd: toUsd(profit, r.currency, fx) }
     })
     const hasInr = rows.some((r, i) => r.currency === 'INR' && (per[i].sell || per[i].buy || per[i].paid || per[i].inc))
     const usdOk = per.every((p) => p.profitUsd !== null)
     const sum = (k: 'sell' | 'buy' | 'paid' | 'reb' | 'inc', cur: string) => rows.reduce((a, r, i) => a + (r.currency === cur ? per[i][k] : 0), 0)
     // quiet hints, never a block: what is still blank on a type that has containers
     const missing = rows.filter((r) => r.qty > 0).flatMap((r) => [
-      ...(r.sell === null ? [`${r.type}: Sell`] : []),
+      ...(r.ocean === null ? [`${r.type}: Ocean freight`] : []),
       ...(r.buy === null ? [`${r.type}: Buy`] : []),
-      ...(!prepaid && r.paid === null ? [`${r.type}: Payable to line`] : []),
     ])
-    const mismatch = rows.flatMap((r, i) => (per[i].expectedBuy === null ? [] : [`${r.type} (Buy ${money(r.buy ?? 0)}, Payable to line ${rebDir === 'to' ? '+' : '−'} Rebate = ${money(per[i].expectedBuy as number)})`]))
     return {
-      per, hasInr, missing, mismatch,
+      per, hasInr, missing,
       totals: ['USD', 'INR'].map((cur) => ({ cur, sell: sum('sell', cur), buy: sum('buy', cur), paid: sum('paid', cur), reb: sum('reb', cur), inc: sum('inc', cur), n: rows.filter((r) => r.currency === cur).length })).filter((t) => t.n > 0),
       profitUsd: usdOk ? per.reduce((a, p) => a + (p.profitUsd ?? 0), 0) : null,
       rebateUsd: rows.reduce((a, r, i) => a + (toUsd(per[i].reb, r.currency, fx) ?? 0), 0),
     }
-  }, [rows, fx, prepaid, rebDir])
+  }, [rows, fx, prepaid])
 
   // changed container counts since the rates were saved: old and new totals
   const changed = rows.filter((r) => r.savedQty !== null && r.savedQty !== r.qty)
@@ -176,10 +181,8 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     if (!shipmentDbId) return
     setBusy(true); setMsg('')
     const { error } = await supabase.rpc('save_agent_rates', { p_ship: shipmentDbId, p_rows: rows.filter((r) => r.qty > 0 || r.savedQty !== null).map((r) => ({
-      // 16 Dec: every figure as typed (SQL 1243 stops the database working the rebate out). A Buy that does not match
-      // Payable to line − Rebate is only flagged, and still saves.
       container_type: r.type, currency: r.currency, sell_rate: r.sell ?? 0, buy_rate: r.buy ?? 0,
-      rebate_rate: Math.max(r.rebate ?? 0, 0), line_paid_rate: r.paid,
+      rebate_rate: Math.max(r.rebate ?? 0, 0), line_paid_rate: prepaid ? null : r.paid, // a prepaid line is paid the buy, so nothing may compare its bill with the payable
       // 2270: the incentive is sent only from the Admin view (where it shows), so a save elsewhere keeps it
       ...(hasIncentive && showProfit ? { incentive_rate: Math.max(r.incentive ?? 0, 0) } : {}),
       // 1975: the booking's rebate direction and party on every row (blank party on From = the agent)
@@ -232,8 +235,8 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     if ((prior as unknown[] | null)?.length && !window.confirm(`A rebate debit note to ${rebParty} already exists on this booking. Raise another?`)) return
     const { error } = await supabase.rpc('save_invoice', { p: {
       doc_type: 'debit_note', ff_shipment_id: shipmentDbId, party_id: partyId, invoice_date: new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
-      currency: 'USD', exchange_rate: rate, notes: `${rebHead}, from the booking rates`, against_invoice_id: null,
-      lines: [{ item_id: null, particulars: rebHead, sac_code: null, narration: null, qty: 1, uom: 'NOS', rate: Math.round(calc.rebateUsd * 100) / 100, currency: 'USD', ex_rate: rate, discount: 0, discount_pct: 0, gst_rate: 0 }],
+      currency: 'USD', exchange_rate: rate, notes: `${rebateLabel(reb.dir, rebParty)}, from the booking rates`, against_invoice_id: null,
+      lines: [{ item_id: null, particulars: rebateLabel(reb.dir, rebParty), sac_code: null, narration: null, qty: 1, uom: 'NOS', rate: Math.round(calc.rebateUsd * 100) / 100, currency: 'USD', ex_rate: rate, discount: 0, discount_pct: 0, gst_rate: 0 }],
     } })
     setNoteMsg(error ? error.message : `Draft debit note for USD ${money(calc.rebateUsd)} created for ${rebParty}. Issue it from the Invoicing tab.`)
     if (!error) onNoteCreated?.()
@@ -271,7 +274,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
   const lossNote = losing.length ? (
     <p className="rounded-btn border border-warning/40 bg-chip-customs-bg px-3 py-2 text-[12px] text-chip-customs-fg" role="status" data-testid="loss-note">{losing.join('. ')}. Check the figures before you save.</p>
   ) : null
-  const typeRate = (type: string, k: 'sell' | 'buy' | 'paid' | 'rebate' | 'incentive', v: string) => {
+  const typeRate = (type: string, k: TypedKey, v: string) => {
     setMinus(Number(v) < 0 ? `${type}:${k}` : '')
     patch(type, { [k]: v === '' ? null : Math.max(0, +v) })
   }
@@ -280,13 +283,22 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     return { was: mul(r.savedQty ?? 0), now: mul(r.qty) }
   }
 
+  // what the typed figures come to, per container
+  const worked = (r: Row) => (
+    <p className="flex flex-wrap justify-end gap-x-3 gap-y-0.5 text-right text-[12px]" data-testid="worked-out">
+      <span>Final sell <b className={r.sell === null ? 'font-normal' : AMT.sell}>{r.sell === null ? 'not set' : `${sym(r.currency)}${money(r.sell)}`}</b></span>
+      <span>Payable to line <b className={r.paid === null ? 'font-normal' : AMT.paid}>{r.paid === null ? 'not set' : `${sym(r.currency)}${money(r.paid)}`}</b></span>
+    </p>
+  )
+
   if (card) {
     // 29 Dec (Siddharth): Payable to line and Rebate stand on every booking's card, on a prepaid one too (there they are kept, and not counted on the SOA)
-    const shown = ([['sell', 'Sell'], ['buy', 'Buy'], ['paid', 'Payable to line'], ['rebate', reb.dir === 'to' || reb.partyId ? rebHead : 'Rebate'], ...(incOn ? [['incentive', 'Incentive']] : [])]) as ['sell' | 'buy' | 'paid' | 'rebate' | 'incentive', string][]
+    const typed = [['ocean', 'Ocean freight'], ...(incOn ? [['incentive', 'Incentive']] : []), ['buy', 'Buy'], ['rebate', rebHead]] as [TypedKey, string][]
+    const shown = [['sell', 'Final sell'], ['buy', 'Buy'], ['profit', 'Profit'], ...(incOn ? [['incentive', 'Incentive']] : []), ['paid', 'Payable to line'], ['rebate', rebHead]] as [ShownKey | 'profit', string][]
     const saved = rows.some((r) => r.savedQty !== null)
     const short = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 2 })
     // the total of one figure over all containers, per currency; "Not set" while no row has it
-    const total = (k: 'sell' | 'buy' | 'paid' | 'rebate' | 'incentive') => ['USD', 'INR'].flatMap((cur) => {
+    const total = (k: ShownKey) => ['USD', 'INR'].flatMap((cur) => {
       const has = rows.filter((r) => r.currency === cur && r[k] !== null)
       return has.length ? [`${sym(cur)}${short(has.reduce((a, r) => a + r.qty * (r[k] ?? 0), 0))}`] : []
     }).join(' + ')
@@ -307,18 +319,14 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
                       <span className="w-24"><Select aria-label={`Currency for ${r.type}`} value={r.currency} onChange={(e) => patch(r.type, { currency: e.target.value as 'USD' | 'INR' })}><option>USD</option><option>INR</option></Select></span>
                     </div>
                     <div className="-my-1">
-                    {shown.map(([k, label], n) => {
-                      const off = k === 'buy' && calc.per[i].expectedBuy !== null
-                      return (
-                        <label key={k} className="keep-grid grid grid-cols-[minmax(0,1fr)_8rem] items-center cursor-text gap-x-2 py-1 text-[13px]">
-                          <span className="min-w-0 break-words">{label}</span>
-                          <TextInput type="number" inputMode="decimal" min={0} step="any" autoFocus={i === 0 && n === 0} aria-label={`${label} per ${r.type}`} className={`w-full text-right ${AMT[k]} ${off ? 'border-warn ring-1 ring-warn/60' : ''}`} value={r[k] ?? ''} onChange={(e) => patch(r.type, { [k]: e.target.value === '' ? null : Math.max(0, +e.target.value) })} />
-                        </label>
-                      )
-                    })}
+                    {typed.map(([k, label], n) => (
+                      <label key={k} className="keep-grid grid grid-cols-[minmax(0,1fr)_8rem] items-center cursor-text gap-x-2 py-1 text-[13px]">
+                        <span className="min-w-0 break-words">{label}</span>
+                        <TextInput type="number" inputMode="decimal" min={0} step="any" autoFocus={i === 0 && n === 0} aria-label={`${label} per ${r.type}`} className={`w-full text-right ${TONE[k]}`} value={r[k] ?? ''} onChange={(e) => patch(r.type, { [k]: e.target.value === '' ? null : Math.max(0, +e.target.value) })} />
+                      </label>
+                    ))}
                     </div>
-                    {/* 29 Dec: under all the boxes, so no box moves while somebody types (Seema could not click Rebate) */}
-                    {shown.some(([k]) => k === 'buy') && calc.per[i].expectedBuy !== null && <p className="text-right text-[12px] font-semibold text-warn">Buy should be {money(calc.per[i].expectedBuy as number)} (Payable to line {reb.dir === 'to' ? '+' : '−'} Rebate)</p>}
+                    {worked(r)}
                   </section>
                 ))}
                 <div className="flex gap-2">
@@ -329,10 +337,13 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
             ) : (
               <>
                 <div className="bkt-pair keep-grid" data-testid="rates-totals">
-                  {shown.map(([k, label]) => { const t = total(k); return <div key={k} className="min-w-0"><div className="k">{label}{k === 'rebate' && label !== 'Rebate' ? '' : ' total'}</div><div className={`v ${t ? AMT[k] : ''}`}>{t || <span className="bk-muted font-normal">Not set</span>}</div></div> })}
-                  {showProfit && <div className="min-w-0"><div className="k">Total profit</div><div className={`v ${profit ? '' : profitTone(calc.profitUsd)}`} data-testid="rates-profit">{profit ? <span className="bk-muted font-normal">{profit}</span> : `${(calc.profitUsd ?? 0) < 0 ? '−' : ''}USD ${short(Math.abs(calc.profitUsd ?? 0))}`}</div></div>}
+                  {shown.map(([k, label]) => {
+                    if (k === 'profit') return showProfit && <div key={k} className="min-w-0"><div className="k">{label}</div><div className={`v ${profit ? '' : profitTone(calc.profitUsd)}`} data-testid="rates-profit">{profit ? <span className="bk-muted font-normal">{profit}</span> : `${(calc.profitUsd ?? 0) < 0 ? '−' : ''}USD ${short(Math.abs(calc.profitUsd ?? 0))}`}</div></div>
+                    const t = total(k)
+                    return <div key={k} className="min-w-0"><div className="k">{label}</div><div className={`v ${t ? TONE[k] : ''}`}>{t || <span className="bk-muted font-normal">{k === 'incentive' || k === 'rebate' ? 'None' : 'Not set'}</span>}</div></div>
+                  })}
                 </div>
-                {saved && <p className="bk-muted text-[12px]">For {rows.filter((r) => r.qty > 0).map((r) => `${r.qty} × ${r.type}`).join(', ')}</p>}
+                {saved && <p className="bk-muted text-[12px]">Totals for {rows.filter((r) => r.qty > 0).map((r) => `${r.qty} × ${r.type}`).join(', ')}</p>}
                 {mayEdit && !saved && <button type="button" className="bk-btn bk-btn-primary w-full justify-center" onClick={() => { setMsg(''); setEditing(true) }} data-testid="rates-edit">Enter rates</button>}
               </>
             )}
@@ -347,7 +358,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
   }
 
   if (simple) {
-    const boxes = [['sell', 'Sell'], ['buy', 'Buy'], ...(incOn ? [['incentive', 'Incentive']] : [])] as ['sell' | 'buy' | 'incentive', string][]
+    const boxes = [['ocean', 'Ocean freight'], ...(incOn ? [['incentive', 'Incentive']] : []), ['buy', 'Buy'], ['rebate', rebHead]] as [TypedKey, string][]
     return (
       <div className="space-y-3" data-testid="simple-rates">
         {termsAsk}
@@ -355,27 +366,24 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
         {lossNote}
         {rows.length === 0 ? (
           <p className="rounded-btn border border-dashed border-line px-3 py-6 text-center text-sm text-muted">No containers on this booking yet. Rates open here for each container type once they are added.</p>
-        ) : rows.map((r, i) => (
+        ) : rows.map((r) => (
           <section key={r.type} className="rounded-card border border-line p-4" aria-label={`Rates for ${r.type}`}>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <p className="text-[14px] font-semibold text-heading">{r.type} <span className="ml-1 text-[12px] font-normal text-muted">{r.qty} container{r.qty === 1 ? '' : 's'}</span></p>
               <label className="flex items-center gap-2 text-[12px] text-muted">Currency
                 <Select disabled={!mayEdit} value={r.currency} onChange={(e) => patch(r.type, { currency: e.target.value as 'USD' | 'INR' })}><option>USD</option><option>INR</option></Select></label>
             </div>
-            <div className={`grid grid-cols-1 gap-2.5 sm:gap-3 ${boxes.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
-              {boxes.map(([k, label]) => {
-                const off = k === 'buy' && calc.per[i].expectedBuy !== null
-                return (
-                  <label key={k} className="block max-sm:grid max-sm:grid-cols-[6.5rem_minmax(0,1fr)] max-sm:items-center">
-                    <span className="block text-[12px] text-muted max-sm:text-[13px] max-sm:leading-tight max-sm:text-heading sm:mb-1">{label} <span className="max-sm:block max-sm:text-[11px] max-sm:text-muted">per container</span></span>
-                    <TextInput type="number" inputMode="decimal" min={0} step="any" className={`w-full text-right text-[15px] ${AMT[k]} ${off ? '!border-warning ring-1 ring-warning' : ''}`} disabled={!mayEdit}
-                      value={r[k] ?? ''} onChange={(e) => typeRate(r.type, k, e.target.value)} />
-                    {minus === `${r.type}:${k}` && MINUS}
-                    {off && <span className="mt-1 block text-[11px] font-semibold text-warning max-sm:col-start-2 max-sm:text-right">Should be {money(calc.per[i].expectedBuy as number)} (Payable to line {reb.dir === 'to' ? '+' : '−'} Rebate)</span>}
-                  </label>
-                )
-              })}
+            <div className={`grid grid-cols-1 gap-2.5 sm:gap-3 sm:grid-cols-2`}>
+              {boxes.map(([k, label]) => (
+                <label key={k} className="block max-sm:grid max-sm:grid-cols-[6.5rem_minmax(0,1fr)] max-sm:items-center">
+                  <span className="block text-[12px] text-muted max-sm:text-[13px] max-sm:leading-tight max-sm:text-heading sm:mb-1">{label} <span className="max-sm:block max-sm:text-[11px] max-sm:text-muted">per container</span></span>
+                  <TextInput type="number" inputMode="decimal" min={0} step="any" className={`w-full text-right text-[15px] ${TONE[k]}`} disabled={!mayEdit}
+                    value={r[k] ?? ''} onChange={(e) => typeRate(r.type, k, e.target.value)} />
+                  {minus === `${r.type}:${k}` && MINUS}
+                </label>
+              ))}
             </div>
+            <div className="mt-2.5">{worked(r)}            </div>
           </section>
         ))}
         {rows.length > 0 && (
@@ -383,9 +391,9 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
             <span className="font-semibold text-heading">Booking total</span>
             {calc.totals.map((t) => (
               <span key={t.cur} className="flex flex-wrap gap-x-4 gap-y-1 font-mono max-sm:flex-col">
-                <span className="amt-sell max-sm:flex max-sm:justify-between"><span>Sell </span><span>{sym(t.cur)}{money(t.sell)}</span></span>
-                <span className="amt-buy max-sm:flex max-sm:justify-between"><span>Buy </span><span>{sym(t.cur)}{money(t.buy)}</span></span>
-                {incOn && <span className="amt-incentive max-sm:flex max-sm:justify-between"><span>Incentive </span><span>{sym(t.cur)}{money(t.inc)}</span></span>}
+                {([['sell', 'Final sell', t.sell], ['buy', 'Buy', t.buy], ...(incOn ? [['incentive', 'Incentive', t.inc]] : []), ...(prepaid ? [] : [['paid', 'Payable to line', t.paid], ['rebate', rebHead, t.reb]])] as [ShownKey, string, number][]).map(([k, label, n]) => (
+                  <span key={k} className={`${TONE[k]} max-sm:flex max-sm:justify-between`}><span>{label} </span><span>{sym(t.cur)}{money(n)}</span></span>
+                ))}
               </span>
             ))}
             {showProfit && calc.profitUsd !== null && rows.some((r) => r.sell && r.buy) && <span className="font-mono max-sm:flex max-sm:justify-between" data-testid="simple-rates-profit"><span>Profit </span><b className={profitTone(calc.profitUsd)}>USD {money(calc.profitUsd)}</b></span>}
@@ -401,6 +409,8 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     )
   }
 
+  const typedCols = [['ocean', 'Ocean freight'], ...(incOn ? [['incentive', 'Incentive']] : []), ['buy', 'Buy'], ...(prepaid ? [] : [['rebate', rebHead]])] as [TypedKey, string][]
+  const totalCols = [['sell', 'Final sell', 'sell'], ['buy', 'Buy', 'buy'], ...(incOn ? [['incentive', 'Incentive', 'inc']] : []), ...(prepaid ? [] : [['paid', 'Payable to line', 'paid'], ['rebate', rebHead, 'reb']])] as [ShownKey, string, 'sell' | 'buy' | 'paid' | 'reb' | 'inc'][]
   return (
     <section className="space-y-3 rounded-card border border-line bg-card p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -438,17 +448,14 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
                   <span className="w-24"><Select aria-label={`Currency for ${r.type}`} disabled={!mayEdit} value={r.currency} onChange={(e) => patch(r.type, { currency: e.target.value as 'USD' | 'INR' })}><option>USD</option><option>INR</option></Select></span>
                 </div>
                 <div className="space-y-2">
-                  {([['sell', 'Sell'], ['buy', 'Buy'], ...(prepaid ? [] : [['paid', 'Payable to line'], ['rebate', rebHead]]), ...(incOn ? [['incentive', 'Incentive']] : [])] as ['sell' | 'buy' | 'paid' | 'rebate' | 'incentive', string][]).map(([k, label]) => {
-                    const off = k === 'buy' && calc.per[i].expectedBuy !== null
-                    return (
-                      <label key={k} className="keep-grid grid grid-cols-[minmax(0,1fr)_8rem] items-center gap-2 text-[13px] text-heading">
-                        <span className="min-w-0 break-words">{label} <span className="text-muted">/ unit</span></span>
-                        <TextInput type="number" inputMode="decimal" min={0} step="any" className={`w-full text-right ${AMT[k]} ${off ? 'border-warn ring-1 ring-warn/60' : ''}`} disabled={!mayEdit} value={r[k] ?? ''} onChange={(e) => typeRate(r.type, k, e.target.value)} />
-                        {minus === `${r.type}:${k}` && MINUS}
-                        {off && <span className="col-span-2 text-right text-[13px] font-semibold text-warn">Should be {money(calc.per[i].expectedBuy as number)}</span>}
-                      </label>
-                    )
-                  })}
+                  {([['ocean', 'Ocean freight'], ...(incOn ? [['incentive', 'Incentive']] : []), ['buy', 'Buy'], ...(prepaid ? [] : [['rebate', rebHead]])] as [TypedKey, string][]).map(([k, label]) => (
+                    <label key={k} className="keep-grid grid grid-cols-[minmax(0,1fr)_8rem] items-center gap-2 text-[13px] text-heading">
+                      <span className="min-w-0 break-words">{label} <span className="text-muted">/ unit</span></span>
+                      <TextInput type="number" inputMode="decimal" min={0} step="any" className={`w-full text-right ${TONE[k]}`} disabled={!mayEdit} value={r[k] ?? ''} onChange={(e) => typeRate(r.type, k, e.target.value)} />
+                      {minus === `${r.type}:${k}` && MINUS}
+                    </label>
+                  ))}
+                  {worked(r)}
                 </div>
                 {showProfit && <p className="mt-2 flex justify-between border-t border-line pt-2 text-[13px]"><span className="text-muted">Profit, all containers</span><b className={`font-mono ${profitTone(calc.per[i].profitUsd)}`}>{calc.per[i].profitUsd === null ? 'no exchange rate' : `USD ${money(calc.per[i].profitUsd as number)}`}</b></p>}
               </section>
@@ -463,16 +470,8 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
                 <th className="px-3 py-2 font-medium">Container type</th>
                 <th className="px-3 py-2 font-medium">Qty</th>
                 <th className="px-3 py-2 font-medium">Currency</th>
-                <th className="px-3 py-2 text-right font-medium">Sell / unit</th>
-                <th className="px-3 py-2 text-right font-medium" title={prepaid ? undefined : `Should be Payable to line ${reb.dir === 'to' ? '+' : '−'} Rebate`}>Buy / unit</th>
-                {!prepaid && <th className="px-3 py-2 text-right font-medium">Payable to line / unit</th>}
-                {!prepaid && <th className="px-3 py-2 text-right font-medium">{rebHead} / unit</th>}
-                {incOn && <th className="px-3 py-2 text-right font-medium">Incentive / unit</th>}
-                <th className="px-3 py-2 text-right font-medium">Sell total</th>
-                <th className="px-3 py-2 text-right font-medium">Buy total</th>
-                {!prepaid && <th className="px-3 py-2 text-right font-medium">Payable to line total</th>}
-                {!prepaid && <th className="px-3 py-2 text-right font-medium">{rebHead} total</th>}
-                {incOn && <th className="px-3 py-2 text-right font-medium">Incentive total</th>}
+                {typedCols.map(([k, label]) => <th key={k} className="px-3 py-2 text-right font-medium">{label} / unit</th>)}
+                {totalCols.map(([k, label]) => <th key={k} className="px-3 py-2 text-right font-medium">{label} total</th>)}
                 {showProfit && <th className="px-3 py-2 text-right font-medium">Profit (USD)</th>}
                 <th className="px-3 py-2 font-medium">GST</th>
               </tr>
@@ -483,21 +482,13 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
                   <td className="px-3 py-2 text-[13px] text-heading">{r.type}{r.checkSplit && <span className="ml-2 rounded bg-warn/15 px-1.5 py-0.5 text-[10px] font-semibold text-warn" title="This figure came from one total split by container count. Check it, then save to clear the flag.">check split</span>}</td>
                   <td className="px-3 py-2 font-mono text-[13px]">{r.qty}</td>
                   <td className="px-3 py-2"><Select disabled={!mayEdit} value={r.currency} onChange={(e) => patch(r.type, { currency: e.target.value as 'USD' | 'INR' })}><option>USD</option><option>INR</option></Select></td>
-                  {([...(prepaid ? (['sell', 'buy'] as const) : (['sell', 'buy', 'paid', 'rebate'] as const)), ...(incOn ? (['incentive'] as const) : [])]).map((k) => {
-                    const off = k === 'buy' && calc.per[i].expectedBuy !== null
-                    return (
-                      <td key={k} className="px-3 py-2 text-right">
-                        <TextInput type="number" min={0} className={`max-w-[7rem] text-right ${AMT[k]} ${off ? 'border-warn ring-1 ring-warn/60' : ''}`} disabled={!mayEdit} value={r[k] ?? ''} onChange={(e) => typeRate(r.type, k, e.target.value)} />
-                        {minus === `${r.type}:${k}` && MINUS}
-                        {off && <p className="mt-1 whitespace-nowrap text-[10px] font-semibold text-warn" title={`Buy should be Payable to line ${reb.dir === 'to' ? '+' : '−'} Rebate`}>Should be {money(calc.per[i].expectedBuy as number)}</p>}
-                      </td>
-                    )
-                  })}
-                  <td className="px-3 py-2 text-right font-mono text-[13px] amt-sell">{sym(r.currency)}{money(calc.per[i].sell)}</td>
-                  <td className="px-3 py-2 text-right font-mono text-[13px] amt-buy">{sym(r.currency)}{money(calc.per[i].buy)}</td>
-                  {!prepaid && <td className="px-3 py-2 text-right font-mono text-[13px] amt-line">{sym(r.currency)}{money(calc.per[i].paid)}</td>}
-                  {!prepaid && <td className="px-3 py-2 text-right font-mono text-[13px] amt-rebate">{sym(r.currency)}{money(calc.per[i].reb)}</td>}
-                  {incOn && <td className="px-3 py-2 text-right font-mono text-[13px] amt-incentive">{sym(r.currency)}{money(calc.per[i].inc)}</td>}
+                  {typedCols.map(([k]) => (
+                    <td key={k} className="px-3 py-2 text-right">
+                      <TextInput type="number" min={0} className={`max-w-[7rem] text-right ${TONE[k]}`} disabled={!mayEdit} value={r[k] ?? ''} onChange={(e) => typeRate(r.type, k, e.target.value)} />
+                      {minus === `${r.type}:${k}` && MINUS}
+                    </td>
+                  ))}
+                  {totalCols.map(([k, , f]) => <td key={k} className={`px-3 py-2 text-right font-mono text-[13px] ${TONE[k]}`}>{sym(r.currency)}{money(calc.per[i][f])}</td>)}
                   {showProfit && <td className={`px-3 py-2 text-right font-mono text-[13px] ${profitTone(calc.per[i].profitUsd)}`}>{calc.per[i].profitUsd === null ? 'no rate' : <RollFigure value={money(calc.per[i].profitUsd as number)} />}</td>}
                   <td className="px-3 py-2 text-[11px] text-muted">{r.currency === 'INR' ? 'on this line' : 'none (USD)'}</td>
                 </tr>
@@ -506,12 +497,8 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
                 {/* RKS motion 42: the totals roll to the new figure when a line changes */}
                 <td className="px-3 py-2">Total</td>
                 <td className="px-3 py-2 font-mono">{rows.reduce((a, r) => a + r.qty, 0)}</td>
-                <td colSpan={(prepaid ? 3 : 5) + (incOn ? 1 : 0)} />
-                <td className="px-3 py-2 text-right font-mono amt-sell">{calc.totals.map((t) => <div key={t.cur}><RollFigure value={`${sym(t.cur)}${money(t.sell)}`} /></div>)}</td>
-                <td className="px-3 py-2 text-right font-mono amt-buy">{calc.totals.map((t) => <div key={t.cur}><RollFigure value={`${sym(t.cur)}${money(t.buy)}`} /></div>)}</td>
-                {!prepaid && <td className="px-3 py-2 text-right font-mono amt-line">{calc.totals.map((t) => <div key={t.cur}><RollFigure value={`${sym(t.cur)}${money(t.paid)}`} /></div>)}</td>}
-                {!prepaid && <td className="px-3 py-2 text-right font-mono amt-rebate">{calc.totals.map((t) => <div key={t.cur}><RollFigure value={`${sym(t.cur)}${money(t.reb)}`} /></div>)}</td>}
-                {incOn && <td className="px-3 py-2 text-right font-mono amt-incentive">{calc.totals.map((t) => <div key={t.cur}><RollFigure value={`${sym(t.cur)}${money(t.inc)}`} /></div>)}</td>}
+                <td colSpan={1 + typedCols.length} />
+                {totalCols.map(([k, , f]) => <td key={k} className={`px-3 py-2 text-right font-mono ${TONE[k]}`}>{calc.totals.map((t) => <div key={t.cur}><RollFigure value={`${sym(t.cur)}${money(t[f])}`} /></div>)}</td>)}
                 {showProfit && <td className={`px-3 py-2 text-right font-mono ${profitTone(calc.profitUsd)}`}>{calc.profitUsd === null ? 'no rate' : <RollFigure value={money(calc.profitUsd)} />}</td>}
                 <td />
               </tr>
@@ -523,8 +510,8 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
 
       {showProfit && rows.length > 0 && (
         <p className="text-[11px] text-muted">
-          Profit = Sell − Buy{incOn ? ' − Incentive' : ''}, always in USD.{incOn ? ' The incentive is per container, in the row’s currency.' : ''}{' '}
-          {!prepaid && <>Buy should equal Payable to line {reb.dir === 'to' ? '+' : '−'} Rebate; a row where it does not is marked.{' '}</>}
+          Final sell = Ocean freight{incOn ? ' + Incentive' : ''}. Profit = Final sell − Buy{incOn ? ' − Incentive' : ''}, always in USD.{' '}
+          {!prepaid && <>Payable to line = Final sell{incOn ? ' − Incentive' : ''} + Rebate.{' '}</>}
           {calc.hasInr
             ? fx
               ? <>INR lines are converted at ₹{money(fx)} per USD, the company's rate of {fmtDate(ctx?.fx_date)}{ctx?.fx_exact ? '' : ' (nearest saved day; none was saved for the booking request date)'}, used for the request date {fmtDate(ctx?.request_date)}.</>
@@ -533,11 +520,6 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
         </p>
       )}
 
-      {calc.mismatch.length > 0 && (
-        <p className="rounded-btn border border-warn/40 bg-warn/10 px-3 py-2 text-[12px] font-medium text-heading">
-          Buy does not match Payable to line {reb.dir === 'to' ? '+' : '−'} Rebate for {calc.mismatch.join('; ')}. Check the figures; the rates still save as typed.
-        </p>
-      )}
       {calc.missing.length > 0 && (
         <p className="text-[11px] text-muted">Not filled yet: {calc.missing.join(', ')}. Blanks count as 0 and the rates still save.</p>
       )}

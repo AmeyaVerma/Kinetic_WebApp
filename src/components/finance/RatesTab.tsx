@@ -6,7 +6,7 @@ import { RatesPanel, type RateLine } from '../ff/RateLines'
 import { LaneMemory } from '../ff/LaneMemory'
 import { amountIn, AdminTag, inr, LockPage, thCls, useIsAdmin } from './shared'
 import { useAccess } from '../../lib/access'
-import { agentProfit, bookingRebate, loadAgentRateRows, loadBookingPrepaid, loadPartyNames, rebateLabel, savedAgentRate } from '../../lib/agentRates'
+import { agentProfit, bookingRebate, loadAgentRateRows, loadBookingPrepaid, loadPartyNames, rebateHead, savedAgentRate } from '../../lib/agentRates'
 import { profitTone } from '../../lib/profitTone'
 
 /**
@@ -34,7 +34,7 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
   const [lanes, setLanes] = useState(false)
   const [tick, setTick] = useState(0)
   // 1975: the rebate column says who it is from or to
-  const [rebHead, setRebHead] = useState('Rebate from agent')
+  const [rebHead, setRebHead] = useState('Rebate to agent')
 
   const load = useCallback(async () => {
     if (!p.shipmentDbId || !mayView) { setLoading(false); return }
@@ -49,7 +49,7 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
     for (const x of (cn.data as { size_type: string | null }[]) ?? []) if (x.size_type) m.set(x.size_type, (m.get(x.size_type) ?? 0) + 1)
     const br = bookingRebate(a)
     const names = await loadPartyNames([br.partyId])
-    setRebHead(rebateLabel(br.dir, br.partyId ? names.get(br.partyId) : p.agentName))
+    setRebHead(rebateHead(br.dir, br.partyId, br.partyId ? names.get(br.partyId) : p.agentName))
     setQty(m); setCtx((c.data as Ctx) ?? null); setAgent(a as AgentRow[]); setPrepaid(pp); setCharges((r.data as Charge[]) ?? [])
     setLoading(false)
   }, [p.shipmentDbId, mayView, p.agentName])
@@ -96,7 +96,7 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
 
       <div className="overflow-x-auto rounded-card border border-border bg-surface">
         <table className="w-full text-[12px]">
-          <thead><tr className="bg-surface-head"><th className={thCls}>Charge</th><th className={thCls}>Basis</th><th className={`${thCls} text-right`}>Qty</th><th className={thCls}>Currency</th><th className={`${thCls} text-right`}>Sell</th><th className={`${thCls} text-right`}>Buy</th>{admin && <><th className={`${thCls} text-right`}>{rebHead}</th><th className={`${thCls} text-right`}>Incentive</th><th className={`${thCls} text-right`}>Profit</th></>}</tr></thead>
+          <thead><tr className="bg-surface-head"><th className={thCls}>Charge</th><th className={thCls}>Basis</th><th className={`${thCls} text-right`}>Qty</th><th className={thCls}>Currency</th>{admin && <><th className={`${thCls} text-right`}>Ocean freight</th><th className={`${thCls} text-right`}>Incentive</th></>}<th className={`${thCls} text-right`}>{admin ? 'Final sell' : 'Sell'}</th><th className={`${thCls} text-right`}>Buy</th>{admin && <><th className={`${thCls} text-right`}>{rebHead}</th><th className={`${thCls} text-right`}>Profit</th></>}</tr></thead>
           <tbody>
             {rows.map((r, i) => {
               const profit = r.buy === null ? null : agentProfit(r.sell, r.buy, r.inc)
@@ -106,24 +106,24 @@ export function RatesTab(p: { shipmentDbId: string | undefined; canEdit: boolean
                   <td className="px-3 text-text-2">{r.basis}</td>
                   <td className="px-3 text-right font-mono text-text-2">{r.qty}</td>
                   <td className="px-3 text-text-2">{r.cur}</td>
+                  {admin && <><td className="px-3 text-right font-mono amt-sell">{r.inc === null ? '—' : amountIn(r.cur, r.sell - r.inc)}</td><td className="px-3 text-right font-mono amt-incentive">{r.inc === null ? '—' : amountIn(r.cur, r.inc)}</td></>}
                   <td className="px-3 text-right font-mono amt-sell">{amountIn(r.cur, r.sell)}</td>
                   <td className="px-3 text-right font-mono amt-buy">{r.buy === null ? '—' : amountIn(r.cur, r.buy)}</td>
                   {admin && <td className="px-3 text-right font-mono amt-rebate">{r.rebate === null ? '—' : amountIn(r.cur, r.rebate)}</td>}
-                  {admin && <td className="px-3 text-right font-mono amt-incentive">{r.inc === null ? '—' : amountIn(r.cur, r.inc)}</td>}
                   {admin && <td className={`px-3 text-right font-mono ${profitTone(profit)}`}>{profit === null ? '—' : amountIn(r.cur, profit)}</td>}
                 </tr>
               )
             })}
-            {rows.length === 0 && <tr><td colSpan={admin ? 9 : 6} className="px-4 py-8 text-center text-text-muted">No rates yet. Press Add charge, or Use lane rates to see what this lane cost before.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={admin ? 10 : 6} className="px-4 py-8 text-center text-text-muted">No rates yet. Press Add charge, or Use lane rates to see what this lane cost before.</td></tr>}
           </tbody>
           {rows.length > 0 && (
             <tfoot>
               <tr className="border-t border-border bg-surface-head text-[12px] font-semibold">
                 <td className="px-3 py-2.5 text-text" colSpan={4}>Total in INR{fx ? <span className="ml-2 font-normal text-text-muted">at ₹{fx} per USD{ctx?.fx_date ? `, ${ctx.fx_date}` : ''}</span> : <span className="ml-2 font-normal text-danger">no USD rate saved: totals incomplete</span>}</td>
+                {admin && <><td /><td className="px-3 py-2.5 text-right font-mono amt-incentive">{inr(totals.inc)}</td></>}
                 <td className="px-3 py-2.5 text-right font-mono amt-sell">{inr(totals.sell)}</td>
                 <td className="px-3 py-2.5 text-right font-mono amt-buy">{inr(totals.buy)}</td>
                 {admin && <td className="px-3 py-2.5 text-right font-mono amt-rebate">{inr(totals.reb)}</td>}
-                {admin && <td className="px-3 py-2.5 text-right font-mono amt-incentive">{inr(totals.inc)}</td>}
                 {admin && <td className={`px-3 py-2.5 text-right font-mono ${profitTone(totals.profit)}`}>{inr(totals.profit)}</td>}
               </tr>
             </tfoot>
