@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Kinetic NVOCC: containers reused only after the empty return, CRO above the booking, remove a repair
+## 1 Jan 2027: Kinetic NVOCC: containers reused only after the empty return, CRO above the booking, remove a repair
 
 Built in Kin/Rks Dev (`kr/147`). Kinetic NVOCC only.
 
