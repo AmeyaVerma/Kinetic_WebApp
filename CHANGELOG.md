@@ -2,7 +2,7 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Freight certificate: terms from the House BL only; RKS sign and stamp at the foot
+## 2 Jan 2027: Freight certificate: terms from the House BL only; RKS sign and stamp at the foot
 
 Asked by siddharth, 1 Jan. Branch `siddharth/rks-freight-cert-hbl-terms`. RKS and Kinetic freight forwarding; Kinetic NVOCC is the same as before.
 
