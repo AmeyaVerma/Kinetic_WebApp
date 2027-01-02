@@ -28,6 +28,7 @@ import { HsCodesField } from './HsCodesField'
 import { useIncoterms } from '../../lib/useMasterCodes'
 import { sectorOf } from '../../lib/dsr'
 import { MailsSent, SendJobOrderButton, useBookingMails } from './JobOrderDialog'
+import { needsJobOrder } from '../../lib/jobOrders'
 import { toastError } from '../ui/Toast'
 
 /** POL ETA, POL ETD and POD ETA typed on a booking whose voyage is from the vessel master: they are saved on the voyage. */
@@ -590,6 +591,18 @@ export function MasterF({ label, master, nameKey, idKey, error, clearOnChange }:
   )
 }
 
+/** January change 12 (SQL 4095): a CFS is chosen only where the final port is Nhava Sheva, and only when the customer wants it. At another port it is not ours to decide, so there is no box. */
+export function CfsF() {
+  const c = useRksEdit()
+  if (!needsJobOrder(c.val('fpod') as string | null, c.val('destination') as string | null)) return null
+  return (
+    <div>
+      <MasterF label="CFS" master="cfs" nameKey="cfsName" idKey="cfsId" />
+      {c.editing && <p className="mt-1 text-[11px] text-muted">Only when the customer wants it.</p>}
+    </div>
+  )
+}
+
 // 12 Dec (Siddharth 26): the role a party is picked or added as on a booking is tagged on it in the one Parties = Customers list
 const PARTY_TAG: Record<string, string[] | undefined> = { Shipper: ['Shipper'], Consignee: ['Consignee'], 'Notify party': ['Notify'] }
 export function PartyF({ label, nameKey, idKey, roles }: { label: string; nameKey: keyof FfShipment; idKey: keyof FfShipment; roles: string[] }) {
@@ -734,7 +747,7 @@ export function RksShipmentSections() {
         <>
           <Group title="Destination (Import)">
             <MasterF label="CHA" master="cha" nameKey="chaName" idKey="chaId" />
-            <MasterF label="CFS" master="cfs" nameKey="cfsName" idKey="cfsId" />
+            <CfsF />
             <JobOrderRow />
           </Group>
           {/* R5b: the Import key dates now live on the Lifecycle steps (each step holds its own date). */}

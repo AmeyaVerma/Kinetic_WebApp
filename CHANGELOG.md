@@ -2,6 +2,12 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) CFS only on Nhava Sheva bookings
+Built in Kin/Rks Dev (`kr/173`). January change 12, RKS and Kinetic freight. Goes live after `kr/172`.
+- **173** A CFS can be chosen only on a booking whose final port is Nhava Sheva, and only when the customer wants it. At other ports the box is gone and the database refuses one; a booking moved to another port loses its CFS. Taken off the two Hazira and six ICD Tumb bookings of RKS and the two ICD Tumb bookings of Kinetic.
+**Live steps:** SQL 4095, then the website.
+**Roll back:** revert the merge, then `4095_undo.sql` (puts the CFS back on the ten bookings).
+
 ## (waiting for approval) Freight certificate charges with the freight invoice
 Built in Kin/Rks Dev (`kr/172`). January change 45, RKS. Goes live after `kr/171`.
 - **172** Once a customer's freight invoice is out, that customer's Local invoice gets the line "FREIGHT CERTIFICATE" by itself, whether or not a certificate was made. The amount is typed. Without it the Local invoice cannot be sent for approval. Kinetic keeps the certificate as the trigger.

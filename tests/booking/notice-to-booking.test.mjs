@@ -16,3 +16,7 @@ test('containers by number', () => {
   assert.deepEqual(c.boxes, [{ no: 'TESU1234567', set: { seal_no: 'S2', gross_weight_kg: 1200.5 } }])
   assert.deepEqual(noticeChanges(edit({ containers: [{ ...base.containers[0], gross: '1000' }] }), base, base).boxes, [])
 })
+test('a CFS typed on the notice goes to the booking only for Nhava Sheva', () => {
+  const to = (fpod) => { const b = { ...base, pod: 'Nhava Sheva', place_of_delivery: fpod }; return noticeChanges({ ...b, cfs: 'TEST CFS 2' }, b, b).booking }
+  assert.deepEqual(to('Nhava Sheva'), { cfs_name: 'TEST CFS 2' }); assert.deepEqual(to('ICD TUMB'), {}); assert.deepEqual(to('Hazira'), {})
+})
