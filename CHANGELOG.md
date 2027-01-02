@@ -10,7 +10,7 @@ Built in Kin/Rks Dev (`kr/180`). RKS, Kinetic freight and Kinetic NVOCC. Goes li
 
 ## (waiting for approval) ODeX HBL Excel: every detail from the HBL
 Built in Kin/Rks Dev (`kr/179`). RKS and Kinetic, import freight.
-- **179** IEC, GST, PAN and mail of the consignee and the PAN of the notify party are taken from the HBL wherever it prints them. ODeX's template is unchanged. What the HBL does not print stays empty and is named.
+- **179** IEC, GST, PAN and mail of the consignee and the PAN of the notify party are taken from the HBL wherever it prints them. ODeX's template is unchanged. What the HBL does not print stays empty and is named. On an HBL made out to a bank or to order, the consignee columns take the importer's numbers from the notify party. An MBL date missing on the booking comes from the uploaded MBL.
 **Live steps:** the website only.
 **Roll back:** revert the merge.
 
