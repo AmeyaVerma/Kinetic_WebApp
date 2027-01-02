@@ -25,9 +25,9 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Home', path: '/home', icon: House, module: 'home', group: 'main' },
   // 18 Dec tidy-up: the Kinetic-only entries (NVOCC bookings, Free days & D&D, Fleet, M&R, BL & manifest, DO desk, Agency agreements,
   // Agent logins, Requests, HR) are gone from this list: Kinetic draws its rail from KL_NAV below, and nothing else read them.
-  // RKS change 6 (19 Dec, SQL 1560): Enquiries, Admin only (the page and the table refuse staff too).
+  // RKS change 6 (19 Dec, SQL 1560): Enquiries. Staff record them too since SQL 4087 (January change 35): whoever opens the list of bookings.
   // 19 Dec (his ask): sits directly above Bookings in the main group; the Sales heading went with it.
-  { label: 'Enquiries', path: '/enquiries', icon: Handshake, module: 'freight', group: 'main', adminOnly: true, only: 'rks' },
+  { label: 'Enquiries', path: '/enquiries', icon: Handshake, module: 'freight', group: 'main', only: 'rks' },
   { label: 'Freight FWD', path: '/freight', icon: Boxes, module: 'freight', labelFor: { rks: 'Bookings', kinetic: 'Freight forwarding' }, group: 'main' },
   // January change 6: profit of closed bookings by customer, port and line; Admins only, the database refuses the rest
   { label: 'Profit', path: '/profit', icon: TrendingUp, module: 'home', group: 'finance', only: 'rks', adminOnly: true },
@@ -150,8 +150,8 @@ export const KL_NAV: KlNavItem[] = [
   // 26 Dec (SQL 3740): the same screen for BLs; staff follow their own there (RksSidebar says who has it)
   { label: 'BL approvals', path: '/bl-approvals', icon: ClipboardCheck, modules: ['bl_manifest'], group: 'nvocc', feature: 'bl_approval_screen' },
   { label: 'Local charges', path: '/local-charges', icon: Anchor, modules: ['accounts'], group: 'nvocc', also: ['/local-charges/agent', '/local-charges/customer'] },
-  // Change 6 at Kinetic (19 Dec, owner: "Admin only"): the same Enquiries page and tables as RKS (SQL 1560, company-scoped, Admin only)
-  { label: 'Enquiries', path: '/enquiries', icon: Handshake, modules: ['nvocc', 'freight'], group: 'nvocc', adminOnly: true },
+  // Change 6 at Kinetic (19 Dec): the same Enquiries page and tables as RKS (company-scoped; staff record them too since SQL 4087)
+  { label: 'Enquiries', path: '/enquiries', icon: Handshake, modules: ['nvocc', 'freight'], group: 'nvocc' },
   // Siddharth, 28 Dec: the freight jobs' own menu; `alone` is the name where it stands without the menu's heading
   { label: 'Bookings', alone: 'Freight forwarding', path: '/freight', icon: Boxes, modules: ['freight'], group: 'ff' },
   // 4013: the MNR page of RKS for the freight jobs
@@ -210,4 +210,4 @@ export function klActivePath(pathname: string, search = ''): string | null {
 }
 
 /** Kinetic pages guarded as Admin only on top of their ticks (row 003c). Agency agreements and Finance were Admin only already. */
-export const KL_ADMIN_ONLY_PATHS = ['/soa', '/admin/users', '/people', '/hr', '/agreements', '/enquiries', '/company', '/profit', '/rates']
+export const KL_ADMIN_ONLY_PATHS = ['/soa', '/admin/users', '/people', '/hr', '/agreements', '/company', '/profit', '/rates']

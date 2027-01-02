@@ -5,9 +5,13 @@ import { supabase } from '../../lib/supabaseClient'
 import { stepsBackTo } from '../../lib/backState'
 import { isKineticCompany, isRksCompany } from '../../lib/company'
 import { dayWord, inR, linkNames, perTeu, readFrom, rs, rsShort, us, ymWords, partsOf, type CompanyFigures, type FBooking, type Span } from '../../lib/companyFigures'
-import { ckey, closedPer, creditOf, customersIn, daysWord, droppingOf, monthsOf, names, pct, windowOf, type CreditRow, type CustomerData, type CustomerRow, type Incentive, type OwedDoc } from '../../lib/customerFigures'
+import { ckey, closedPer, creditOf, customersIn, daysWord, droppingOf, lostIn, monthsOf, names, pct, windowOf, type CreditRow, type CustomerData, type CustomerRow, type Incentive, type LostRow, type OwedDoc } from '../../lib/customerFigures'
 import { custKey, dayOf, latestFirst, laneOf, teuRates, type RateRow, type RatesBoard } from '../../lib/ratesBoard'
+import { loadEnquiry, lossLabel, type Enquiry as EnquiryRow } from '../../lib/enquiries'
+import { useSimpleView } from '../../lib/simpleView'
 import { profitTone } from '../../lib/profitTone'
+import { EnquiryModal } from '../../components/enquiries/EnquiryModal'
+import { teuOfType } from '../../components/reports/ops/teu'
 import { FigCard, SpanPicker, spanLine } from '../../components/figures/FigCard'
 import { FigTable, type Col } from '../../components/figures/FigTable'
 import { useCompanyFigures, useSpan } from '../../components/figures/useFigures'
@@ -22,10 +26,10 @@ import { useAuthStore } from '../../store/useAuthStore'
 import '../../components/figures/customers.css'
 
 /**
- * Customers in figures (January changes 18, 19, 20, 22, 23, 32 and 40), RKS and Kinetic, Admins only (SQL 4086 refuses everyone else): every customer's share, profit,
- * enquiries won, payment days, incentive and trend; one customer on one screen; credit limit and credit days. Period and customer stand in the address.
+ * Customers in figures (January changes 18, 19, 20, 22, 23, 32, 35 and 40), RKS and Kinetic, Admins only (SQL 4086 refuses everyone else): every customer's share, profit,
+ * enquiries won, payment days, incentive and trend; one customer on one screen; credit limit and credit days; lost enquiries. Period and customer stand in the address.
  */
-type View = 'main' | 'credit'
+type View = 'main' | 'credit' | 'lost'
 const PATH = '/customers'
 const bkTo = (b: { id: string; nv: boolean }) => `/${b.nv ? 'nvocc' : 'freight'}/${b.id}`
 const usN = (n: number) => Math.round(n).toLocaleString('en-US')
@@ -54,20 +58,21 @@ function useCustomerData(span: Span) {
 function Page() {
   const [sp] = useSearchParams(), { span, set, query } = useSpan(), { d: got } = useCompanyFigures(span), { c, read } = useCustomerData(span)
   const d = useMemo(() => (got && c ? { ...got, bookings: linkNames(got.bookings, [...c.terms, ...c.pays.map((p) => ({ id: p.cid, name: p.party })), ...c.owed.map((o) => ({ id: o.cid, name: o.party }))]) } : got), [got, c])
-  const who = sp.get('c'), view: View = sp.get('view') === 'credit' ? 'credit' : 'main', link = (more: Record<string, string | null> = {}) => `${PATH}${query(more)}`
+  const who = sp.get('c'), at = sp.get('view'), view: View = at === 'credit' || at === 'lost' ? at : 'main', simple = useSimpleView(), link = (more: Record<string, string | null> = {}) => `${PATH}${query(more)}`
   const name = who && d && c ? [...d.bookings.map((b) => [ckey(b.cid, b.customer), b.customer]), ...c.terms.map((t) => [t.id, t.name]), ...c.pays.map((p) => [ckey(p.cid, p.party), p.party]), ...c.enquiries.map((e) => [ckey(e.cid, e.customer), e.customer])].find(([k]) => k === who)?.[1] ?? 'Customer not found' : null
-  const title = who ? name ?? 'Customer' : view === 'credit' ? 'Credit limit and credit days' : 'Customers'
+  const title = who ? name ?? 'Customer' : view === 'credit' ? 'Credit limit and credit days' : view === 'lost' ? 'Lost enquiries' : 'Customers'
   const linked = !!who && /^[0-9a-f-]{36}$/.test(who)
-  return <OpsPage title={title} sub={view === 'credit' && !who ? 'What each customer is allowed, against what they do' : spanLine(span)}>
+  return <OpsPage title={title} sub={view === 'credit' && !who ? 'What each customer is allowed, against what they do' : view === 'lost' && !who ? 'Which enquiries we lost, at what rate and why' : spanLine(span)}>
     <InHero><div className="flex flex-wrap items-center gap-3">
-      {(who || view !== 'main') && <Back key={`${view}|${who}`} to={link()} />}{(who || view === 'main') && <SpanPicker span={span} onPick={set} />}
+      {(who || view !== 'main') && <Back key={`${view}|${who}`} to={link()} />}{(who || view !== 'credit') && <SpanPicker span={span} onPick={set} />}
       {who && <span className="flex flex-wrap gap-2"><Link className="ops-btn no-underline" to={`/profit${query({ view: 'bookings', by: 'customer', key: who })}`}>Open bookings</Link>{linked && <Link className="ops-btn no-underline" to={`/customers/${who}`}>Details and papers</Link>}
         <Link className="ops-btn ops-btn-primary no-underline" to={`/rates?view=quote&customer=${encodeURIComponent(who)}`} data-testid="quote-this">Quote this customer</Link></span>}
-      {!who && view === 'main' && <span className="flex flex-wrap gap-2"><Link className="ops-btn no-underline" to={link({ view: 'credit' })} data-testid="open-credit">Credit limit and days</Link><Link className="ops-btn no-underline" to="/customers?list=parties" data-testid="open-parties">All parties</Link></span>}
+      {!who && view === 'main' && <span className="flex flex-wrap gap-2"><Link className="ops-btn no-underline" to={link({ view: 'credit' })} data-testid="open-credit">Credit limit and days</Link><Link className="ops-btn no-underline" to={link({ view: 'lost' })} data-testid="open-lost">Lost enquiries</Link><Link className="ops-btn no-underline" to="/customers?list=parties" data-testid="open-parties">All parties</Link></span>}
+      {!who && view === 'lost' && !simple && <Link className="ops-btn no-underline" to="/enquiries" data-testid="all-enquiries">All enquiries</Link>}
     </div></InHero>
     {d === null || c === null ? <p className="ops-err" role="alert">The figures could not be read just now. Reload to try again.</p>
       : !d || !c ? <Card><div className="space-y-3 p-5" aria-busy="true">{[0, 1, 2, 3].map((i) => <span key={i} className="shimmer block h-10 rounded-chip" />)}</div></Card>
-        : <div className="space-y-4" data-testid={`customers-view-${who ? 'one' : view}`}>{who ? <Scorecard who={who} name={name!} d={d} c={c} span={span} /> : view === 'credit' ? <Credit c={c} link={link} again={read} /> : <Main d={d} c={c} span={span} link={link} />}</div>}
+        : <div className="space-y-4" data-testid={`customers-view-${who ? 'one' : view}`}>{who ? <Scorecard who={who} name={name!} d={d} c={c} span={span} /> : view === 'credit' ? <Credit c={c} link={link} again={read} /> : view === 'lost' ? <Lost c={c} span={span} link={link} again={read} /> : <Main d={d} c={c} span={span} link={link} />}</div>}
   </OpsPage>
 }
 function Back({ to }: { to: string }) {
@@ -198,5 +203,32 @@ function Credit({ c, link, again }: { c: CustomerData; link: Link1; again: () =>
         { head: 'Avg. payment days', num: true, sum: false, v: (r) => (r.avg === null ? null : Math.round(r.avg)), show: (r) => (r.avg === null ? <span className="oex-mut">—</span> : <span className={r.late ? 'cf-miss' : ''} title={`${plural(r.paysN, 'invoice')} paid in the last 12 months`}>{Math.round(r.avg)}</span>) },
         { head: 'Standing', v: (r) => r.standing, file: (r) => (r.over && r.late ? 'Over limit, pays late' : r.standing), show: (r) => <span className="inline-flex gap-1.5">{r.over && r.late ? <><Pill t="Over limit" /><Pill t="Pays late" /></> : <Pill t={r.standing} title={r.by ? `Limit typed by ${r.by}` : undefined} />}</span> }]}
       foot="A limit marks a customer and stops nothing. Credit days also set the due date of new invoices. Payment days are the average of the last 12 months." />
+  </>
+}
+
+/* ── lost enquiries ── */
+const lostName = (k: string) => lossLabel(k) || 'No reason'
+const inCur = (n: number, cur: string) => (cur === 'INR' ? rs(n) : cur === 'USD' ? us(n) : `${cur} ${n.toLocaleString('en-US')}`)
+function Lost({ c, span, link, again }: { c: CustomerData; span: Span; link: Link1; again: () => Promise<void> }) {
+  const f = useMemo(() => lostIn(c, span, teuOfType), [c, span]), [sp, setSp] = useSearchParams(), go = useNavigate(), id = sp.get('open'), [row, setRow] = useState<EnquiryRow | null>(null), [inside] = useState(() => !id)
+  useEffect(() => { let live = true; setRow(null); if (id) void loadEnquiry(id).then((e) => { if (live) { if (e) setRow(e); else toastError('That enquiry does not exist any more.') } }, () => { if (live) toastError('The enquiry could not be read. Try again.') }); return () => { live = false } }, [id])
+  const shut = () => { setRow(null); if (inside) go(-1); else setSp((p) => { const n = new URLSearchParams(p); n.delete('open'); return n }, { replace: true }) }
+  const cols: Col<LostRow>[] = [
+    { head: 'Customer', v: (r) => r.e.customer, wrap: true }, { head: 'Lane', v: (r) => r.lane, wrap: true }, { head: 'Date', v: (r) => r.e.d, file: (r) => day(r.e.d), show: (r) => day(r.e.d) }, { head: 'TEUs', num: true, v: (r) => r.teu || null },
+    { head: 'Our sell', num: true, sum: false, v: (r) => r.sell, file: (r) => (r.sells.length ? r.sells.join(', ') : r.sell === null ? '' : inCur(r.sell, r.e.cur)), show: (r) => (r.sells.length ? <>{r.sells.map((s) => <div key={s}>{s}</div>)}</> : r.sell === null ? <span className="oex-mut">—</span> : inCur(r.sell, r.e.cur)) },
+    { head: 'Lost to', num: true, sum: false, strong: true, v: (r) => r.lostTo, file: (r) => (r.lostTo === null ? '' : inCur(r.lostTo, r.e.cur)), show: (r) => (r.lostTo === null ? <span className="oex-mut">—</span> : <span className="cf-down">{inCur(r.lostTo, r.e.cur)}</span>) },
+    { head: 'Reason', v: (r) => lostName(r.e.reason ?? ''), file: (r) => [lostName(r.e.reason ?? ''), r.e.note].filter(Boolean).join(': '), show: (r) => <span className={`cs-pill ${r.e.reason === 'rate' ? 'bad' : 'warn'}`} title={r.e.note ?? undefined}>{lostName(r.e.reason ?? '')}</span> },
+    { head: 'Agent', v: (r) => r.e.agent ?? '', wrap: true },
+  ]
+  return <>
+    <div className="cf-row cs-lost" data-testid="lost-cards">
+      <Card title="Why we lost"><div className="cs-why" data-testid="why-lost">{f.why.length ? f.why.map((w) => <div key={w.reason}><span>{lostName(w.reason)}</span><b>{w.n}</b><i>{pct(w.share)}</i></div>) : <p className="text-[13px] text-text-muted">No enquiry lost in this period.</p>}</div></Card>
+      <FigCard label="Enquiry conversion" value={f.decided ? pct(f.won / f.decided) : null} blank="None decided yet" sub={f.decided ? `${f.won} won of ${f.decided}${f.open ? ` · ${f.open} still open` : ''}` : f.open ? `${f.open} still open` : undefined} />
+      <FigCard label="Lost on rate by" value={f.gap === null ? null : us(Math.round(f.gap))} blank="None lost on rate" tone="cf-down" sub={f.gapN ? `Average gap per TEU, ${plural(f.gapN, 'enquiry', 'enquiries')}` : undefined} />
+      <FigCard label="TEUs lost" value={f.teu} sub={f.unsized ? `${plural(f.unsized, 'enquiry', 'enquiries')} without a container type` : plural(f.lost.length, 'enquiry', 'enquiries')} />
+    </div>
+    <FigTable title="Lost enquiries" testId="lost-table" period={[spanLine(span)]} rows={f.lost} id={(r) => r.e.id} to={(r) => link({ view: 'lost', open: r.e.id })} max={25} cols={cols} empty={c.enquiries.length ? 'No enquiry was lost in this period.' : 'No enquiry is recorded yet. This page fills as staff record each enquiry and its result under Enquiries.'}
+      foot="By the day of the enquiry. Our sell and Lost to are per container; the average gap is per TEU, for enquiries quoted in USD." />
+    <EnquiryModal open={!!row} enquiry={row} onClose={shut} onSaved={() => { shut(); void again() }} />
   </>
 }

@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Lost enquiries, and staff record every enquiry with its result
+
+Built in Kin/Rks Dev (`kr/162`). RKS and Kinetic, freight forwarding and NVOCC. Change 35 of the January 2027 document. Goes live after `kr/161`.
+
+- **162** Staff who open the list of bookings now have Enquiries in the menu: they add each enquiry and mark it Won or Lost with the reason (two new ones: Transit time, No reply from us in time) and, when it was the rate, what it went for. Admins have a Lost enquiries page on Customers: why we lost, enquiry conversion, the average gap per TEU, TEUs lost, and every lost enquiry with our sell, the rate it went to, the reason and the agent, in PDF and Excel. Only an Admin deletes an enquiry.
+
+**Live steps:** SQL 4087, then the website.
+
+**Roll back:** revert the merge commit of `kr/162`, then `4087_undo.sql`.
+
 ## (waiting for approval) Customers: who is worth more effort, customer scorecard, credit limit and credit days
 
 Built in Kin/Rks Dev (`kr/161`). RKS and Kinetic, freight forwarding and NVOCC. Changes 18, 19, 20, 22, 23, 32 and 40 of the January 2027 document. Goes live after `kr/160`.

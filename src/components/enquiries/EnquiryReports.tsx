@@ -71,7 +71,7 @@ export function EnquiryReports({ rows, scope }: { rows: OpsRow[]; scope: Scope }
   const rateCols: Col[] = [
     { key: 'no', label: 'Enquiry', render: (r) => <Link className="text-accent hover:underline" to={`/enquiries?open=${r.id}`}>{r.no}</Link> },
     { key: 'date', label: 'Date' }, { key: 'customer', label: 'Customer' }, { key: 'lane', label: 'Lane' }, { key: 'agent', label: 'Agent' },
-    { key: 'quoted', label: 'We quoted' }, { key: 'wanted', label: 'They wanted' }, { key: 'gap', label: 'Gap' },
+    { key: 'quoted', label: 'We quoted' }, { key: 'wanted', label: 'Lost to' }, { key: 'gap', label: 'Gap' },
   ]
 
   const lagRows = agentLag(bookings).filter((a) => a.agent !== '—').map((a) => ({ agent: a.agent, bookings: a.bookings, withDates: a.withDates, avg: a.avg ?? '', min: a.min ?? '', max: a.max ?? '' }))

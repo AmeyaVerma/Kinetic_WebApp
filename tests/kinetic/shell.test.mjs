@@ -58,9 +58,9 @@ for (const gone of ['/tracker', '/agents', '/customers', '/admin/safety', '/admi
 ok('folded pages and RKS off-rail pages are not rail items')
 
 // ── Admin only (row 003c) ──
-assert.deepEqual(KL_NAV.filter((i) => i.adminOnly).map((i) => i.path), ['/enquiries', '/profit', '/rates', '/invoice-approvals', '/soa', '/company', '/admin/users']); ok('Enquiries, Profit, Rates, Invoice approvals, SOA & settlement, Company report and People and Permissions are Admin only on the rail')
-for (const p of ['/soa', '/admin/users', '/hr', '/agreements', '/people', '/enquiries', '/company']) assert.ok(KL_ADMIN_ONLY_PATHS.includes(p), p)
-ok('SOA, People and Permissions, HR, Agency agreements, person pages and Enquiries are guarded Admin only')
+assert.deepEqual(KL_NAV.filter((i) => i.adminOnly).map((i) => i.path), ['/profit', '/rates', '/invoice-approvals', '/soa', '/company', '/admin/users']); ok('Profit, Rates, Invoice approvals, SOA & settlement, Company report and People and Permissions are Admin only on the rail')
+for (const p of ['/soa', '/admin/users', '/hr', '/agreements', '/people', '/company']) assert.ok(KL_ADMIN_ONLY_PATHS.includes(p), p)
+ok('SOA, People and Permissions, HR, Agency agreements, person pages are guarded Admin only')
 
 // ── The MD view's menu (E5) ──
 const mdMenu = (agents) => klMdNav(KL_NAV, agents).map((i) => `${i.label} ${i.path}`)
@@ -84,7 +84,7 @@ ok('each address highlights its rail item (old addresses included)')
 const RKS_HIDDEN = new Set(['/tracker', '/agents', '/customers', '/approvals', '/admin/safety', '/admin/database', '/help'])
 const rksRail = NAV_ITEMS.filter((i) => !RKS_HIDDEN.has(i.path) && navShownFor(i, 'rks')).map((i) => [i.group, i.path, i.labelFor?.rks ?? i.label, !!i.adminOnly])
 assert.deepEqual(rksRail, [
-  ['main', '/home', 'Home', false], ['main', '/enquiries', 'Enquiries', true], ['main', '/freight', 'Bookings', false], ['finance', '/profit', 'Profit', true], ['finance', '/rates', 'Rates', true], ['main', '/mnr-tracking', 'MNR', false],
+  ['main', '/home', 'Home', false], ['main', '/enquiries', 'Enquiries', false], ['main', '/freight', 'Bookings', false], ['finance', '/profit', 'Profit', true], ['finance', '/rates', 'Rates', true], ['main', '/mnr-tracking', 'MNR', false],
   ['main', '/delivery-orders', 'Delivery orders', false], ['main', '/inbox', 'Inbox', false],
   ['finance', '/finance', 'Finance', true], ['finance', '/accounts', 'Invoicing', false], ['finance', '/invoice-approvals', 'Invoice approvals', true], ['finance', '/local-charges', 'Local charges', false], ['finance', '/soa', 'SOA', false],
   ['control', '/reports', 'Reports', false], ['control', '/master', 'Master data', false], ['control', '/company', 'Company report', true], ['main', '/customer-summary', 'Customer summary', true],

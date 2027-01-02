@@ -127,9 +127,9 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
   const [step, setStep] = useState(0)
   const stepList = useRef<HTMLOListElement>(null)
   useStepFocus(stepList, step)
-  // kr/072: the enquiry's own comment, read again here and never kept in the draft, which staff can open
+  // kr/072: the enquiry's own comment, read again here and never kept in the draft
   const [enqComment, setEnqComment] = useState('')
-  const enquiryId = open && admin ? form.enquiryId : ''
+  const enquiryId = open ? form.enquiryId : ''
   useEffect(() => {
     setEnqComment('')
     if (!enquiryId) return
@@ -351,8 +351,8 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
       const r = await saveSailing('one', { voyageId: form.voyageId, ffId: dbId, to: ownDates, now: null })
       if (r.error) warn.push(`its own sailing dates: ${r.error}`)
     }
-    // RKS change 6: a booking made from an enquiry is linked back to it, and the enquiry is marked Won (Admin only: the table refuses staff)
-    if (dbId && form.enquiryId && admin) {
+    // RKS change 6: a booking made from an enquiry is linked back to it, and the enquiry is marked Won
+    if (dbId && form.enquiryId) {
       const r = await supabase.from('enquiries').update({ status: 'Won', booking_id: dbId, decided_by_name: me?.name ?? null }).eq('id', form.enquiryId)
       if (r.error) warn.push(`link to the enquiry: ${r.error.message}`)
     }
@@ -443,7 +443,7 @@ export function NewBooking({ open, onClose, onCreated, draft, initialAgentId }: 
                     </Field>) })}
                   {form.mblTerms && form.hblTerms && <p className="bk-caption sm:col-span-2" data-testid="shipment-terms">This is a <b>{form.mblTerms}</b> shipment, as on the MBL.</p>}
                   <Field label="Notes" wide><textarea className="bk-input" rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Shown to the team as the first comment" /></Field>
-                  {admin && enqComment && !form.notes.includes(enqComment) && <p className="bk-muted text-[11px] sm:col-span-2" data-testid="enquiry-comment">Your comment on the enquiry, not shown to the team: “{enqComment}” <button type="button" className="font-semibold text-link hover:underline" onClick={() => set('notes', [form.notes.trim(), enqComment].filter(Boolean).join(' '))}>Copy it for the team</button></p>}
+                  {enqComment && !form.notes.includes(enqComment) && <p className="bk-muted text-[11px] sm:col-span-2" data-testid="enquiry-comment">Comment on the enquiry: “{enqComment}” <button type="button" className="font-semibold text-link hover:underline" onClick={() => set('notes', [form.notes.trim(), enqComment].filter(Boolean).join(' '))}>Copy it for the team</button></p>}
                 </div>
               </BkCard>
             )}

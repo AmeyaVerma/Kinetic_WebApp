@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useCurrentUser } from '../../store/useAuthStore'
+import { useIsAdmin } from '../finance/shared'
 import { Modal } from '../ui/Modal'
 import { DateInput } from '../ui/DateInput'
 import { MasterPicker } from '../masters/MasterPicker'
@@ -16,9 +17,9 @@ import { LOSS_REASONS, boxesOf, type Enquiry, type EnquiryBoxes, type EnquirySta
 import '../ops/ops.css'
 
 /**
- * Add or open one enquiry (Admin only, SQL 1560). Top: who and what (customer, shipper, Import or Export, POL, POD, FPOD, agent,
- * boxes, the rate we quoted, comments). Bottom: the outcome, Open, Won or Lost. Lost asks for the reason, and for "Rate didn't work"
- * the rate the customer wanted. Won offers Convert to booking, which opens New booking filled from this enquiry; the booking, once
+ * Add or open one enquiry (Admins, and staff who open the list of bookings; SQL 4087). Top: who and what (customer, shipper, Import or Export, POL, POD, FPOD, agent,
+ * boxes, the rate we quoted, comments). Bottom: the outcome, Open, Won or Lost. Lost asks for the reason, and for "Rate"
+ * the rate it went for. Won offers Convert to booking, which opens New booking filled from this enquiry; the booking, once
  * confirmed, is linked back here.
  */
 
@@ -75,7 +76,7 @@ export function EnquiryModal({ open, enquiry, bookingRef, nvoccBooking, presetCu
   onClose: () => void
   onSaved: () => void
 }) {
-  const me = useCurrentUser()
+  const me = useCurrentUser(), admin = useIsAdmin()
   const navigate = useNavigate()
   // Change 6 at Kinetic (19 Dec): Kinetic converts to an NVOCC booking or a freight booking; RKS converts to a freight booking as before
   const klCo = useCompanyKind() === 'kinetic'
@@ -119,7 +120,7 @@ export function EnquiryModal({ open, enquiry, bookingRef, nvoccBooking, presetCu
   if (kinetic ? badNum(f.quoted) : f.rates.some(badNum)) missing.push('a quoted rate as a number')
   if (f.validTill && f.validTill < f.date) missing.push('a valid-till day after the enquiry')
   if (f.status === 'Lost' && !f.reason) missing.push('the reason it was lost')
-  if (f.status === 'Lost' && f.reason === 'rate' && (f.wanted.trim() === '' || badNum(f.wanted))) missing.push('the rate the customer wanted')
+  if (f.status === 'Lost' && f.reason === 'rate' && (f.wanted.trim() === '' || badNum(f.wanted))) missing.push('the rate we lost to')
   const samePort = !!f.pol.name && f.pol.name.trim().toLowerCase() === f.pod.name.trim().toLowerCase()
   if (samePort) missing.push('a POD that is not the POL')
 
@@ -175,9 +176,9 @@ export function EnquiryModal({ open, enquiry, bookingRef, nvoccBooking, presetCu
   return (
     <Modal open={open} onClose={onClose} changed={changed} wide
       title={enquiry ? `Enquiry ${enquiry.enquiry_no}` : 'Add enquiry'}
-      subtitle={enquiry ? `Added ${enquiry.created_by_name ? `by ${enquiry.created_by_name} ` : ''}on ${new Date(enquiry.created_at).toLocaleDateString('en-GB')}. Admin only.` : 'Admin only. Staff never see enquiries.'}
+      subtitle={enquiry ? `Added ${enquiry.created_by_name ? `by ${enquiry.created_by_name} ` : ''}on ${new Date(enquiry.created_at).toLocaleDateString('en-GB')}.${enquiry.status !== 'Open' && enquiry.decided_by_name ? ` Marked ${enquiry.status} by ${enquiry.decided_by_name}.` : ''}` : 'Record every enquiry, then its result.'}
       footer={<div className="ops flex w-full flex-wrap items-center gap-2">
-        {enquiry && <button type="button" className="ops-btn" disabled={busy} onClick={() => void remove()} title="Delete this enquiry"><Trash2 size={13} aria-hidden="true" />Delete</button>}
+        {enquiry && admin && <button type="button" className="ops-btn" disabled={busy} onClick={() => void remove()} title="Delete this enquiry"><Trash2 size={13} aria-hidden="true" />Delete</button>}
         <span className="ops-cap mr-auto" role={missing.length ? 'alert' : undefined}>{missing.length ? `Still needed: ${missing.join(', ')}.` : nBoxes ? `${nBoxes} box${nBoxes === 1 ? '' : 'es'}${teu ? `, ${teu} TEU` : ''}` : ''}</span>
         <button type="button" className="ops-btn" onClick={() => { if (mayClose(changed)) onClose() }}>Cancel</button>
         {f.status === 'Won' && !linked && kinetic && <button type="button" className="ops-btn" disabled={!!missing.length || busy} onClick={() => void convert('freight')} data-testid="enquiry-convert-freight">Save and convert to freight booking</button>}
@@ -277,7 +278,7 @@ export function EnquiryModal({ open, enquiry, bookingRef, nvoccBooking, presetCu
                   {LOSS_REASONS.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
                 </select></label>
               {f.reason === 'rate' && (
-                <label className={L}>Rate the customer wanted ({f.currency})*
+                <label className={L}>Lost to, rate per container ({f.currency})*
                   <input className={`${I} text-right`} inputMode="decimal" value={f.wanted} onChange={(e) => set('wanted', e.target.value.replace(/[^0-9.]/g, ''))} placeholder="0" /></label>
               )}
               <label className={`${L} ${f.reason === 'rate' ? '' : 'sm:col-span-2'}`}>Note

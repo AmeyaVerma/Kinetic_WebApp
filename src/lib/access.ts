@@ -133,6 +133,12 @@ export function bookingListOpen(module: string, role: string, a: MyAccess): bool
   if (role === 'admin') return true
   return module === 'freight' ? a.can('bookings.list.view') || a.can('kbookings.ff_list.view') : a.can('kbookings.nvocc_list.view')
 }
+/** Enquiries (SQL 4087): Admins, and staff who may open a list of bookings. null while the person's rights are still loading. */
+export const enquiriesOpen = (role: string, a: MyAccess): boolean => bookingListOpen('freight', role, a) || bookingListOpen('nvocc', role, a)
+export function useEnquiriesOpen(): boolean | null {
+  const user = useCurrentUser(), viewAs = useAuthStore((s) => s.viewAsRole), roleOnly = useRoleOnlyView(), access = useAccess(), role = String(viewAs ?? user?.role ?? '')
+  return role === 'admin' ? true : roleOnly ? true : access.loaded ? enquiriesOpen(role, access) : null
+}
 /** RKS audit F73: New booking shows only to someone who may open the list it opens from and may make a booking. */
 export const mayBookFreight = (role: string, a: MyAccess): boolean => role === 'admin' || (bookingListOpen('freight', role, a) && (a.can('bookings.new.use') || a.can('kbookings.ff_new.use')))
 /**

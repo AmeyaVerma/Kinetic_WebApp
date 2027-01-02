@@ -405,7 +405,7 @@ export default function App() {
           {/* Kinetic: one BL on its own screen; without a number of its own, the booking's first BL */}
           <Route path="/nvocc/:id/bl/:blId?" element={<Guard module="nvocc"><BlMakerPage /></Guard>} />
           <Route path="/freight" element={<Guard module="freight" list><FreightPage /></Guard>} />
-          {/* RKS change 6 (19 Dec): Enquiries, Admin only (EnquiriesPage sends anyone else home; SQL 1560 refuses them too) */}
+          {/* RKS change 6 (19 Dec): Enquiries (EnquiriesPage sends home whoever may not open them; the table refuses them too, SQL 4087) */}
           <Route path="/enquiries" element={<EnquiriesPage />} />
           {/* audit F187: where each delivery order stands and whose turn it is (RKS; Kinetic freight by the switch delivery_orders, read on the page) */}
           <Route path="/delivery-orders" element={kind === 'rks' || kind === 'kinetic' ? <Guard module="freight"><DeliveryOrdersPage /></Guard> : <Navigate to="/home" replace />} />

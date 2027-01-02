@@ -1,7 +1,7 @@
 // kr/161: the rules of the Customers page, the scorecard and the credit page
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { creditOf, customersIn, droppingOf, monthsOf, names, pct, trendOf, windowOf } from '../../src/lib/customerFigures.ts'
+import { creditOf, customersIn, droppingOf, lostIn, monthsOf, names, pct, trendOf, windowOf } from '../../src/lib/customerFigures.ts'
 import { linkNames, spanOf } from '../../src/lib/companyFigures.ts'
 const T = '2027-01-02', part = (freight) => ({ sell: 0, inc: 0, buy: 0, freight, ls: 0, lc: 0, local: null, anc: 0 })
 const bk = (id, customer, teu, booked, o = {}) => ({ id, ref: id, nv: false, type: null, customer, cid: null, pol: '', pod: '', fpod: '', line: null, agent: null, aid: null, n: teu, teu, booked, sailed: null, eta: null, closed: null, fx: 80, missing: [], lmiss: [], ...o })
@@ -33,4 +33,13 @@ test('months by ETD run to this month; a name takes the link of the same name', 
   assert.deepEqual(monthsOf([bk('1', 'A', 5, T, { sailed: '2026-11-03' }), bk('2', 'A', 2, T)], T), { months: [{ ym: '2026-11', teu: 5 }, { ym: '2026-12', teu: 0 }, { ym: '2027-01', teu: 0 }], noEtd: 1 })
   assert.deepEqual(linkNames([bk('1', 'Acme Ltd', 1, T, { cid: 'x' }), bk('2', 'ACME LTD.', 1, T), bk('3', 'Two', 1, T), bk('4', '—', 1, T)], [{ id: 'p', name: 'Two' }, { id: 'q', name: 'Two' }]).map((b) => b.cid), ['x', 'x', null, null])
   assert.equal(names(['A', 'B', 'C', 'D', 'E']), 'A, B, C and 2 more'); assert.equal(names(['A', 'B']), 'A and B')
+})
+test('lost enquiries: why, conversion of the decided ones, the gap per TEU and TEUs', () => {
+  const e = (id, status, o = {}) => ({ id, d: '2026-12-10', customer: 'A', pol: 'Izmir', pod: 'Nhava Sheva', fpod: 'ICD Tumb', agent: null, status, reason: null, note: null, rate: null, cur: 'USD', wanted: null, boxes: [], ...o })
+  const teu = (t) => (t.startsWith('2') ? 1 : t.startsWith('4') ? 2 : 0), f = lostIn({ ...C, enquiries: [e('w', 'Won'), e('o', 'Open'), e('old', 'Lost', { d: '2025-01-01', reason: 'rate', wanted: 1 }),
+    e('r', 'Lost', { reason: 'rate', wanted: 890, boxes: [{ type: '20GP', n: 3, rate: 940 }] }), e('f', 'Lost', { reason: 'rate', wanted: 1800, boxes: [{ type: '40HC', n: 2, rate: 2000 }, { type: '20GP', n: 1, rate: 900 }], d: '2026-12-12' }),
+    e('i', 'Lost', { reason: 'rate', wanted: 100, cur: 'INR', boxes: [{ type: '20GP', n: 1, rate: 200 }] }), e('t', 'Lost', { reason: 'transit_time' })] }, { from: '2026-12-01', to: '2026-12-31' }, teu)
+  assert.deepEqual([f.won, f.decided, f.open, f.teu, f.unsized, f.gap, f.gapN], [1, 5, 1, 9, 1, 75, 2])
+  assert.deepEqual(f.why.map((w) => [w.reason, w.n, pct(w.share)]), [['rate', 3, '75%'], ['transit_time', 1, '25%']])
+  assert.deepEqual([f.lost[0].e.id, f.lost[0].lane, f.lost[0].sells.length, f.lost[0].sell, f.lost[0].lostTo], ['f', 'Izmir → ICD Tumb', 2, 2000, 1800])
 })
