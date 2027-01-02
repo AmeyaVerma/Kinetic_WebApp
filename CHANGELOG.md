@@ -2,6 +2,13 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) A customer's local invoice starts from the last one
+Built in Kin/Rks Dev (`kr/174`). January change 11. Goes live after `kr/173`.
+- **174** RKS and Kinetic freight, for the customer siddharth named: a new Local invoice starts with the charge items and rates last invoiced to them for the same line, POL and final destination, with this booking's containers. Accounts change them before approval. With no such invoice nothing is filled in and the page says so. Their past local invoices are listed under the lines.
+
+**Live steps:** SQL 4096, then the website.
+**Roll back:** revert the merge, then `4096_undo.sql`.
+
 ## (waiting for approval) CFS only on Nhava Sheva bookings
 Built in Kin/Rks Dev (`kr/173`). January change 12, RKS and Kinetic freight. Goes live after `kr/172`.
 - **173** A CFS can be chosen only on a booking whose final port is Nhava Sheva, and only when the customer wants it. At other ports the box is gone and the database refuses one; a booking moved to another port loses its CFS. Taken off the two Hazira and six ICD Tumb bookings of RKS and the two ICD Tumb bookings of Kinetic.

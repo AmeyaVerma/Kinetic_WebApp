@@ -58,6 +58,7 @@ import { InvoiceBookingLine } from './InvoiceBookingLine'
 import { NO_ZOHO, NO_ZOHO_WHY, useNoZohoItem } from '../../lib/noZohoItem'
 import { PurchaseDocs } from './PurchaseDocs'
 import { useLocalOnInvoice } from './LocalOnInvoice'
+import { PastLocals, usePastLocals } from './PastLocals'
 import { LeaveAskBox, useLeaveAsk } from './LeaveAsk'
 import { LineMenu } from './LineMenu'
 import { lineFromItem, newKey } from './lineFromItem'
@@ -534,7 +535,10 @@ export function InvoiceEditor({
     ffId: onFf, bookingId: onBk, freight: docType === 'sales' && !isNoteDoc(row?.doc_kind) && billType === 'freight', lines, setLines, zeroGst: isSezTreatment(party?.gstTreatment),
   })
   // 26 Dec (SQL 3602): a Local invoice is filled from the local charges, and each local line is checked against them and against last time
+  // January change 11 (SQL 4096): the earlier local invoices of a customer whose next one starts from them
+  const pastLocals = usePastLocals(typed && !locked && canEdit && docType === 'sales' && !isNoteDoc(row?.doc_kind) && isLocalBill(billType), ff?.id ?? row?.ff_shipment_id ?? null, party?.id ?? null, row?.id ?? null)
   const lc = useLocalOnInvoice({
+    fromPast: !!pastLocals,
     on: typed && !locked && canEdit && !isNoteDoc(row?.doc_kind), ffId: ff?.id ?? row?.ff_shipment_id ?? null, bookingId: booking?.id ?? row?.booking_id ?? null, partyId: party?.id ?? null, date, currency, invoiceId: row?.id ?? invoiceId ?? null,
     lines, setLines, local: isLocalBill(billType), auto: !row && !invoiceId && (!prefillLines?.length || !!tookOut) && (pickBooking ? billPick === 'local' : billType === 'local' && (billPick === 'local' || hasLocal === false)), percentDiscount: pctDisc, zeroGst: isSezTreatment(party?.gstTreatment),
   })
@@ -1042,6 +1046,8 @@ export function InvoiceEditor({
           )}
         </div>
       </div>
+
+      {pastLocals && <PastLocals rows={pastLocals} />}
 
       <div className="border-l-4 border-accent-orange bg-[#FFF7ED] px-4 py-3 text-[13px] text-body dark:bg-surface-2">
         <b className="text-heading">Shaded cells are calculated and cannot be typed.</b> The item name and the GST % can be changed on each line for this invoice only; the Invoice Items master stays as it is. For a customer in Maharashtra the IGST columns become CGST % / CGST amt and SGST % / SGST amt. For a customer outside India the tax columns disappear and the invoice shows zero-rated export.

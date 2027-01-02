@@ -6,13 +6,15 @@ import { fmtDate } from '../../lib/dates'
 import { amt, portName, withCur } from '../../lib/localCharges'
 import { isFreightLine } from '../../lib/freightDue'
 import type { EditorLine } from '../../lib/invoiceCalc'
+import { missingFor, pastRoute, type PastNeed } from '../../lib/pastLocals'
 
 /**
  * Local charges on a sales invoice (owner, 26 Dec; SQL 3602): an empty LOCAL invoice is filled from the customer's own rates, else the standard ones, for the booking's real
  * containers and BLs; and every local line says when its rate does not fit: under or over the agreed rate, or not what this customer paid last time. It points out, it does
  * not stop. Lines a person typed are never touched. Nothing here prints on the invoice.
+ * January change 11 (SQL 4096): for a customer on the list lc_from_past it starts instead with the items and rates last invoiced for the same line, POL and final destination.
  */
-interface Fill { lines: { item_id: string | null; name: string; sac: string | null; gst: number; qty: number; uom: string; currency: string; rate: number; own: boolean; ex_rate: number }[]; notes: string[]; port?: string; dir?: string; day?: string; day_kind?: string; boxes?: { type: string; n: number }[]; bls?: number }
+interface Fill { lines: { item_id: string | null; name: string; sac: string | null; gst: number; qty: number; uom: string; currency: string; rate: number; own: boolean; ex_rate: number }[]; notes: string[]; port?: string; dir?: string; day?: string; day_kind?: string; boxes?: { type: string; n: number }[]; bls?: number; /** SQL 4096: for a customer whose Local invoice starts from the last one; null when there is none */ past?: { id: string; no: string; on: string; ref: string } | null; need?: PastNeed }
 interface CheckRow { i: number; agreed?: number; own?: boolean; agent?: boolean; diff?: number; last?: number; last_no?: string; last_on?: string; last_diff?: number; none?: string }
 interface Check { rows: CheckRow[]; differ: number; less: number; compared: number; under: boolean; reason?: string | null }
 
@@ -21,7 +23,7 @@ const sig = (l: EditorLine) => JSON.stringify([l.name, l.qty, l.uom, l.rate, l.c
 const net = (l: EditorLine) => (l.discountPct !== undefined ? l.rate * (1 - l.discountPct / 100) : l.qty > 0 ? l.rate - l.discount / (l.qty * (l.exRate > 0 ? l.exRate : 1)) : l.rate)
 const DAY = { sailing: 'the sailing date', arrival: 'the arrival date', today: "today's date, because the booking has no date yet" } as Record<string, string>
 
-export function useLocalOnInvoice({ on, ffId, bookingId, partyId, date, currency, invoiceId, lines, setLines, local, auto, percentDiscount, zeroGst }: {
+export function useLocalOnInvoice({ on, ffId, bookingId, partyId, date, currency, invoiceId, lines, setLines, local, auto, percentDiscount, zeroGst, fromPast }: {
   /** a sales invoice on a booking that can still be changed */
   on: boolean; ffId: string | null; bookingId: string | null; partyId: string | null; date: string; currency: string; invoiceId: string | null
   lines: EditorLine[]; setLines: (f: (ls: EditorLine[]) => EditorLine[]) => void
@@ -30,6 +32,8 @@ export function useLocalOnInvoice({ on, ffId, bookingId, partyId, date, currency
   /** a new, empty Local invoice: filled by itself */
   auto: boolean
   percentDiscount: boolean; zeroGst: boolean
+  /** this customer's Local invoices start from past ones (the list under the lines is there) */
+  fromPast: boolean
 }) {
   const [fill, setFill] = useState<Fill | null>(null); const [err, setErr] = useState(''); const [check, setCheck] = useState<Check | null>(null)
   const [reason, setReason] = useState<string | null>(null)
@@ -114,12 +118,15 @@ export function useLocalOnInvoice({ on, ffId, bookingId, partyId, date, currency
     )
   }
 
+  const past = fill?.past !== undefined, lacks = past && !fill?.past ? missingFor(fill?.need) : ''
   const boxes = fill?.boxes?.map((b) => `${b.n} x ${b.type}`).join(', ')
   const strip: ReactNode = !place ? null : (
     <section aria-label="Local charges" data-testid="lc-strip" className="space-y-2 rounded-btn border border-border px-3 py-2.5 text-[14px] text-text empty:hidden">
       {local && <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="min-w-0 flex-1 basis-60">{fill?.port ? <>Local charges for <b>{portName(fill.port)}, {String(fill.dir).toLowerCase()}</b>{boxes ? `: ${boxes}, ${fill.bls} BL${fill.bls === 1 ? '' : 's'}` : ''}. Rates of {fmtDate(fill.day)}, {DAY[fill.day_kind ?? 'today']}.</> : 'Local charges come from the rates of the port, for the containers and BLs of the booking.'}</p>
-        <Button type="button" size="sm" variant="secondary" className="max-md:min-h-11 disabled:opacity-60" data-testid="lc-fill" disabled={currency !== 'INR'} why="Local charges are filled on an INR invoice" onClick={byButton as never}>{lines.length ? 'Add missing local charges' : 'Fill local charges'}</Button>
+        <p className="min-w-0 flex-1 basis-60" data-testid="lc-say">{fill?.past ? <>Charges and rates of <b>{fill.past.no}</b>, {fmtDate(fill.past.on)}, the last local invoice for {pastRoute(fill.need)}{boxes ? `; quantities for ${boxes}, ${fill.bls} BL${fill.bls === 1 ? '' : 's'}` : ''}. Change any of them before approval.</>
+          : past ? <b>{lacks ? `The booking has no ${lacks} yet, so no earlier invoice can be matched and nothing is filled in.` : `No earlier local invoice for ${pastRoute(fill?.need)}, so nothing is filled in. Type the charges.`}</b>
+          : fromPast ? 'The charges come from the last local invoice for the same line, POL and final destination.' : fill?.port ? <>Local charges for <b>{portName(fill.port)}, {String(fill.dir).toLowerCase()}</b>{boxes ? `: ${boxes}, ${fill.bls} BL${fill.bls === 1 ? '' : 's'}` : ''}. Rates of {fmtDate(fill.day)}, {DAY[fill.day_kind ?? 'today']}.</> : 'Local charges come from the rates of the port, for the containers and BLs of the booking.'}</p>
+        {!(past && !fill?.past) && <Button type="button" size="sm" variant="secondary" className="max-md:min-h-11 disabled:opacity-60" data-testid="lc-fill" disabled={currency !== 'INR'} why="Local charges are filled on an INR invoice" onClick={byButton as never}>{fromPast ? lines.length ? 'Add missing charges from it' : 'Fill from the last invoice' : lines.length ? 'Add missing local charges' : 'Fill local charges'}</Button>}
       </div>}
       {local && currency !== 'INR' && <p className="text-text-muted">Local charges are filled on an INR invoice; a charge agreed in USD keeps its own currency and the ERP's rate of the day.</p>}
       {err && <p role="alert" className="font-medium text-danger">{err}</p>}
