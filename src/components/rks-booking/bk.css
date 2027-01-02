@@ -2,7 +2,8 @@
  * T3 booking pages (redesign, Direction B). Colours come only from the shared token names in 00_MASTER_PLAN.md, which T1 sets.
  * Each name falls back on today's token so the pages read correctly before T1-CP1 is merged. No hex colours here.
  */
-.bk {
+/* .bk-colours: only the colour names, for a part that also opens in a panel outside the booking page */
+.bk, .bk-colours {
   --bk-bg: var(--bg);
   --bk-surface: var(--surface);
   --bk-head: var(--surface-head, var(--surface-2));
@@ -18,6 +19,8 @@
   --bk-danger: var(--danger, var(--er, var(--bk-text)));
   --bk-warning: var(--warning, var(--wa, var(--bk-text)));
   --bk-success: var(--success, var(--ok, var(--bk-text)));
+}
+.bk {
   font-family: var(--font-sans, inherit);
   color: var(--bk-text);
   font-size: 13px;

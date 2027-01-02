@@ -2,7 +2,14 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Kinetic NVOCC: saved local charges on every booking, put into the local or the freight + locals invoice (`kr/183-saved-locals`)
+## (waiting for approval) Clearer borders, solid sticky headers, no step numbers in Rates (`kr/184`)
+RKS and Kinetic, light and dark. Fedrex unchanged.
+- **Borders:** every box to type in, card, button and table line has a clearer edge, in pop-up panels too. The Rates panel opened from the Bookings list had lost its tint and the edges of Final sell, Buy and Payable to line.
+- **Sticky headers:** table headers and the top bar are solid; rows no longer show through while scrolling.
+- **Rates:** the "1" and "2" beside Sell and Buy are gone, in New booking too.
+**Live steps:** the website only. **Roll back:** revert the merge.
+
+## 2 Jan 2027: Kinetic NVOCC: saved local charges on every booking, put into the local or the freight + locals invoice (`kr/183`)
 Every Kinetic NVOCC booking has its own list of local charges: the standard ones until saved, then its own. Ticked charges go into the local invoice, or into the freight invoice beside the freight, never twice. Admins set the rates; people who make invoices tick what applies.
 **Live steps:** run 4098_saved_locals.sql, then merge. **Roll back:** revert the merge, then 4098_undo.sql (the saved lists are kept).
 
