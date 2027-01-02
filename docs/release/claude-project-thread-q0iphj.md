@@ -21,10 +21,10 @@ Never 4121 before the website is live. No function to deploy.
 ## Tested
 - On a local PostgreSQL with the live rows of sea_ports (read on 2 January) and the live text of `_lc_port`, `_bl_learned_value` and `bk_port_is_indian`: 4120, 4121, a wrong file refused, a second run refused, both undos (a port in use is kept). The load takes about 1 second there; live has the audit trigger on top (about 35,000 audit rows).
 - 7,388 ways of writing the ports of before (name, "NAME, COUNTRY", "PORT OF NAME"...) give the same port for the local charges, the same India or not, and the same answer of the BL reader as before.
-- `tests/ports/ports-list.test.mjs` (33 checks), bl-maker, kl-bl-checks, odex. Type check of the changed files.
+- `tests/ports/ports-list.test.mjs` (33 checks). The repo's own Tests run on GitHub (types, lint, build, every offline suite).
 
 ## Not tested
-- The packages were not installed here: run the full check and the build. No page was opened in a browser: look at New booking (RKS and Kinetic), Kinetic's BL maker, Master data > Sea ports, Settings > Ports of ours, Local charges > Add a port.
+- No page was opened in a browser: look at New booking (RKS and Kinetic), Kinetic's BL maker, Master data > Sea ports, Settings > Ports of ours, Local charges > Add a port.
 
 ## Undo
 `4121_undo.sql` (ports used since stay, and are named), then the website, then `4120_undo.sql`.
