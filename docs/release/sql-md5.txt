@@ -166,3 +166,5 @@ a5f92d161eb8705c4a61510d44c0f976 4092_targets.sql
 f937bddc2ecd27d0461f8bf60c9efe43 4092_undo.sql
 b60b9d7a6241e26aafe9c8260f8bca46 4093_month_end_report.sql
 ed782e6df3c6b4a11a24ffdc7ce67a0c 4093_undo.sql
+355dbeed81b52bd36778ada405e486af 4094_certificate_with_freight.sql
+921f2dbfdeaa7ae62303d5766f44ab21 4094_undo.sql
