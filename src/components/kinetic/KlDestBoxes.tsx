@@ -1,32 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { useAccess } from '../../lib/access'
-import { nvDest, type DestPart, type NvDest } from '../../lib/klDestBoxes'
-import { readKlBoxesTogether } from '../../lib/klBoxesTogether'
-import { useOpsRole } from '../ops/role'
+import type { DestPart, NvDest } from '../../lib/klDestBoxes'
 
 type Part = { key: string; label: string; value: number; tone: 'a' | 'b' | 'danger' | 'muted' | 'ok'; to?: string }
-
-/** Whether this login may read the NVOCC containers at all: the same rule as the database (kl_mnr_boxes). undefined until the ticks are read. */
-export function useMayReadNvBoxes(): boolean | undefined {
-  const { admin } = useOpsRole(), access = useAccess()
-  if (admin) return true
-  if (!access.loaded) return undefined
-  return access.any((k) => k === 'kbookings.nvocc_list.view' || k === 'kb.shipment.view' || k === 'kb.overview.view' || k === 'kl.dnd.view')
-}
-
-/** The NVOCC half of "Containers at destination". undefined while it loads; null when this login may not read the boxes or they could not be read. */
-export function useNvDest(on: boolean): NvDest | null | undefined {
-  const may = useMayReadNvBoxes()
-  const [got, setGot] = useState<NvDest | null | undefined>(undefined)
-  useEffect(() => {
-    if (!on || !may) return
-    let live = true
-    void readKlBoxesTogether().then((r) => { if (live) setGot(r.rows ? nvDest(r.rows) : null) }, () => { if (live) setGot(null) })
-    return () => { live = false }
-  }, [on, may])
-  return !on || may === false ? null : may === undefined ? undefined : got
-}
 
 const Bar = ({ parts }: { parts: Part[] }) => {
   const total = parts.reduce((t, p) => t + Math.max(0, p.value), 0)
@@ -36,7 +12,7 @@ const Bar = ({ parts }: { parts: Part[] }) => {
 }
 const Num = ({ p, what }: { p: Part | undefined; what: string }) => {
   const b = <b className="font-semibold tabular-nums">{p?.value ?? 0}</b>
-  return p?.to ? <Link to={p.to} className="rkc-legend-row justify-end" aria-label={`${p.label}, ${what}: ${p.value}`}>{b}</Link> : b
+  return p?.to ? <Link to={p.to} className="rkc-legend-row justify-end" aria-label={`${p.label}, ${what}: ${p.value}`}>{b}</Link> : <span className="rkc-legend-row justify-end">{b}</span>
 }
 
 /**
@@ -52,24 +28,21 @@ export function KlDestBoxes({ nv, freight, note }: { nv: NvDest | undefined; fre
         <span className="ops-cap">NVOCC</span><Bar parts={nv.parts} />
         <span className="ops-cap">Freight</span><Bar parts={freight} />
       </div>
-      <table className="mt-3 w-full border-collapse text-[13px]">
-        <thead>
-          <tr>
-            <th scope="col" className="p-0 pb-1 text-left"><span className="sr-only">Group</span></th>
-            <th scope="col" className="ops-cap w-24 p-0 pb-1 text-right font-normal">NVOCC boxes</th>
-            <th scope="col" className="ops-cap w-32 p-0 pb-1 text-right font-normal">Freight containers</th>
-          </tr>
-        </thead>
-        <tbody>
-          {nv.parts.map((p) => (
-            <tr key={p.key}>
-              <th scope="row" className="p-0 py-1 text-left font-normal"><span className="rkc-legend-row"><span className={`rkc-swatch rkc-seg-${p.tone}`} aria-hidden="true" /><span className="min-w-0 truncate">{p.label}</span></span></th>
-              <td className="p-0 py-1 text-right"><Num p={p} what="NVOCC boxes" /></td>
-              <td className="p-0 py-1 text-right"><Num p={ff(p.key)} what="freight containers" /></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {/* a grid, not a table: the app's table rules (phone scrolling, row bands) are for lists and would bend this card */}
+      <div role="table" aria-label="Containers at destination, by free days" className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-5 gap-y-2 text-[13px]">
+        <div role="row" className="contents">
+          <span role="columnheader" aria-label="Group" />
+          <span role="columnheader" className="ops-cap text-right">NVOCC boxes</span>
+          <span role="columnheader" className="ops-cap text-right">Freight containers</span>
+        </div>
+        {nv.parts.map((p) => (
+          <div role="row" className="contents" key={p.key}>
+            <span role="rowheader" className="rkc-legend-row min-w-0"><span className={`rkc-swatch rkc-seg-${p.tone}`} aria-hidden="true" /><span className="min-w-0 truncate">{p.label}</span></span>
+            <span role="cell" className="text-right"><Num p={p} what="NVOCC boxes" /></span>
+            <span role="cell" className="text-right"><Num p={ff(p.key)} what="freight containers" /></span>
+          </div>
+        ))}
+      </div>
       {nv.noFree > 0 && <p className="rkc-note">{nv.noFree} NVOCC {nv.noFree === 1 ? 'box' : 'boxes'} here with free days not set, so {nv.noFree === 1 ? 'its' : 'their'} last day cannot be counted.</p>}
       {note ? <p className="rkc-note">{note}</p> : null}
     </div>

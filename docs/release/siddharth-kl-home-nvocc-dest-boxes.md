@@ -11,9 +11,9 @@ Asked by siddharth, 2 Jan 2027 ("Add NVOCC boxes", from the Home walkthrough of 
 
 **Live steps:** the website only. No SQL, no edge function.
 
-**Figures on live, read only, 2 Jan 2027:** NVOCC 0 inside, 0 ending, 0 over, 78 empty returned (119 boxes on 38 open bookings; none that is out has a Discharged date). Freight 0, 0, 0, 0.
+**Figures on live, read only, 2 Jan 2027 (night and again at noon):** NVOCC 0 inside, 0 ending, 0 over, 78 empty returned (119 boxes on 38 open bookings; none that is out has a Discharged date). Freight 0, 0, 0, 0.
 
-**Tested:** the count rule (`tests/home/klDestBoxes.test.mjs`, added to `tests/home/run.mjs`) and the same rule against the groups read from live.
-**Not tested yet:** type check, lint, build and the full `npm run check` (the project's packages are not installed in the session that built this); the card on screen.
+**Tested, 2 Jan, with main of that noon (Kin/Rks 169) merged in:** type check, lint (no new warning), build; every test of `npm run check` that runs without a live login (69 of 72), with the new `tests/home/klDestBoxes.test.mjs` inside `tests/home/run.mjs`; the count rule against the groups read from live; the card rendered to markup with sample figures.
+**Not tested:** `tests/booking/readback.mjs`, `tests/smoke/run.mjs` and `tests/roles/run.mjs` (they need the live test logins); the card on screen in a browser, on a desktop and on a phone. Please look at it on Kinetic Home once before or right after release: the figures stand in a small grid under two bars.
 
 **Roll back:** revert the merge commit.
