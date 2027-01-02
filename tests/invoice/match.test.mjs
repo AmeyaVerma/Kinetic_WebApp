@@ -49,6 +49,6 @@ const row = (o) => ({ ff_shipment_id: 'x', container_type: '20GP', currency: 'US
 test('totals of a booking\'s rates', () => {
   const s = { n: 3, mbl_t: 'Collect', boxes: [{ s: '20GP' }, { s: '20GP' }, { s: '40HC' }] }
   const r = rateTotals(s, [row({ sell_rate: 1000, buy_rate: 800, line_paid_rate: 900, rebate_rate: 100, incentive_rate: 10 }), row({ container_type: '40HC', sell_rate: 2000, buy_rate: 1500 })])
-  assert.deepEqual(['sell', 'buy', 'paid', 'rebate', 'incentive', 'profit'].map((k) => rateText(r.t[k])), ['$4,000', '$3,100', '$1,800', '$200', '$20', '$880'])
+  assert.deepEqual(['sell', 'buy', 'paid', 'rebate', 'incentive', 'profit'].map((k) => rateText(r.t[k])), ['$4,000', '$3,100', '$3,300', '$200', '$20', '$880'])
   assert.equal(rateTotals(s, [row({ sell_rate: 1000, buy_rate: 800 })]).t.profit.length, 0, 'a type without rates: no profit')
 })

@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Rates card: sell in two columns, payable to line worked out, buy locked
+
+Built in Kin/Rks Dev (`kr/157`). RKS and Kinetic, freight forwarding and NVOCC. Changes 1, 2, 3 and 20 of the January 2027 document.
+
+- **157** Sell has two columns, Ocean freight and Incentive; final sell is their sum and profit leaves the incentive out. Payable to line = buy + rebate, worked out. A buy is entered once and then locked for everyone. Admins are told when the line's invoices come to more than buy + rebate. Ancillary profit has its own box. "Incentive paid" can be marked after the booking is closed. Kinetic NVOCC has the same card.
+
+**Live steps:** SQL 4082, then the website.
+
+**Roll back:** revert the merge commit of `kr/157`, then `4082_undo.sql`.
+
 ## 2 Jan 2027: Kinetic: Invoicing reports follow the NVOCC amounts tick
 
 Built in Kin/Rks Dev (`kr/152`).

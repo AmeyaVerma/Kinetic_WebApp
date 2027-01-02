@@ -12,14 +12,20 @@ export const agentSideRebate = (rebate: number, dir: string | null | undefined, 
   rebateDirOf(dir) === 'to' ? 0 : !partyId || (!!agentPartyId && partyId === agentPartyId) ? rebate : 0
 
 /**
- * The Buy check on a collect row: null when there is nothing to check (prepaid, or Payable to line blank) or Buy matches
- * Payable to line − Rebate (From) or Payable to line + Rebate (To); otherwise the Buy that would match.
+ * January changes 1 and 2 (Siddharth, formulas approved on 2 Jan 2027; SQL 4082). Final sell = ocean freight + incentive; payable to line = buy + rebate.
+ * Ocean freight and incentive are typed; sell_rate keeps the final sell and incentive_rate the part of it that is incentive, so the invoice, the certificate
+ * and the SOA read the final sell as before.
  */
-export const buyMismatch = (buy: number | null | undefined, payableToLine: number | null | undefined, rebate: number | null | undefined, prepaid: boolean, dir: RebateDir = 'from') => {
-  if (prepaid || payableToLine === null || payableToLine === undefined) return null
-  const expected = Math.round((payableToLine + (dir === 'to' ? 1 : -1) * (rebate ?? 0)) * 100) / 100
-  return Math.abs((buy ?? 0) - expected) < 0.005 ? null : expected
-}
+type N = number | null | undefined
+const r2 = (n: number) => Math.round(n * 100) / 100
+/** Final sell of one container; null while neither part is typed. */
+export const finalSell = (ocean: N, incentive: N): number | null => ((ocean ?? null) === null && (incentive ?? null) === null ? null : r2((ocean ?? 0) + (incentive ?? 0)))
+/** The ocean freight inside a saved final sell; null when none is saved. */
+export const oceanOf = (sell: N, incentive: N): number | null => { const o = r2((sell ?? 0) - (incentive ?? 0)); return sell && o > 0 ? o : null }
+/** Payable to line = buy + rebate, on every booking; null while there is no buy. */
+export const payableToLine = (buy: N, rebate: N): number | null => (buy ? r2(buy + Math.max(rebate ?? 0, 0)) : null)
+/** The rebate's name on the rates; with its direction and party when those are set otherwise than the booking's agent. */
+export const rebateHead = (dir: RebateDir, partyId: string | null | undefined, partyName?: string | null) => (dir === 'to' || partyId ? rebateLabel(dir, partyName) : 'Rebate')
 
 /** One booking's rebate: direction and party from its rate rows (the screen sets one for the whole booking). */
 export const bookingRebate = (rows: { rebate_direction?: string | null; rebate_party_id?: string | null; rebate_rate?: number | null }[]) => {

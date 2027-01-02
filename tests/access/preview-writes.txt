@@ -43,6 +43,7 @@ bl_si_read_save
 bl_sync_apply
 bl_use_value
 booking_clear_for_reuse
+booking_rate_parts_save
 cfs_apply_preset
 cfs_approvers_set
 cfs_bill_link_set
@@ -114,6 +115,8 @@ fin_line_freight_set
 finish_bank_match
 forget_device
 hide_record
+incentive_mark_paid
+incentive_mark_undo
 invoice_dit_add
 invoice_dit_remove
 invoice_party_add
