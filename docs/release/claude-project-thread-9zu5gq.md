@@ -1,5 +1,7 @@
 # claude/project-thread-9zu5gq: old ERP, Kinetic 2026-27 (bookings and House BLs)
 
+**LIVE since 2 Jan 2027, 1:06 PM IST.** Siddharth asked the session that built it to run it ("you have my approval to push it yourself, do it from here"). SQL 4110 and the data are both in: do NOT run them again. Nothing is left for the release session to put live; the branch only brings the files and this note. Counts as tested: 219 values, 30 sailings, 4 bookings, 51 issued, 15 drafts, 4 cancelled, nothing left alone. Checked on live after the run: all 66 BLs and every booking field match the tested copy, all triggers on, RKS bookings unchanged, no notice, mail or approval from it, next numbers 000550 and 069.
+
 Siddharth approved the load list on 2 Jan 2027. Kinetic only. No website change, no edge function.
 
 **This repository is public. The data is not in it and must never be committed.** SQL 4110 only makes the tool. The data is one private file, `kinetic-26-27.private.sql` (md5 `4a57198270cfaf7a8d52667a4dea626c`), in the files of the RKS ERP channel under `old-erp-migration/load/`. Siddharth attaches it to the release session.
