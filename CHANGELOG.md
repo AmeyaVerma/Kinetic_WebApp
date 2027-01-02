@@ -2,6 +2,12 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) The MD's booking page, and any two invoices compared
+Built in Kin/Rks Dev (`kr/166`). January change 8, RKS and Kinetic, freight and NVOCC. Goes live after `kr/165`.
+- **166** A booking in the MD view opens with the shipment first (line, shipper, consignee, containers, ports, vessel, agent, line booking no., BLs, dates), then the rates card (now on Kinetic NVOCC too; the buy stays locked), the local charges profit, and the sales and purchase invoices side by side. Any two are ticked and compared charge by charge, per container, with PDF and Excel. The cross-check of all invoices, Release DO, the containers and "Open full booking" stay. A quick booking says what is still to fill in.
+**Live steps:** the website only.
+**Roll back:** revert the merge.
+
 ## (waiting for approval) One menu for the new pages
 Built in Kin/Rks Dev (`kr/165`). January changes 14 and 42, RKS and Kinetic. Goes live after `kr/164`.
 - **165** The MD view's menu is Home, Bookings (NVOCC and Freight at Kinetic), Profit, Rates, Customers, Agents, Money, Invoicing, MNR (RKS), Local charges, SOA and Company report, on one row from a laptop of 1366 up. The full Admin menu has the same pages under a new menu, Figures. On a laptop the RKS search box of Admins is a magnifier until it is used. Staff menus are as they were.

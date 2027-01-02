@@ -1,0 +1,17 @@
+/* The MD's booking page (January change 8) */
+.mdb-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 24px; padding: 4px 20px 18px; }
+.mdb-facts dt { font-size: 12.5px; color: var(--text-muted); } .mdb-facts dd { margin-top: 2px; font-size: 14px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.mdb-facts dd small { display: block; font-size: 12.5px; font-weight: 400; color: var(--text-muted); }
+.mdb-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.mdb-two > * + * { border-left: 1px solid var(--border); }
+.mdb-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 12px 20px 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.mdb-none { padding: 4px 20px 16px; font-size: 13.5px; color: var(--text-muted); }
+.mdb-inv { display: flex; align-items: center; gap: 12px; padding: 10px 20px; border-top: 1px solid var(--border); }
+.mdb-tick { display: grid; place-items: center; width: 24px; height: 36px; flex: none; cursor: pointer; } .mdb-tick input { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+.mdb-open { flex: 1 1 0; min-width: 0; text-align: left; font-size: 14px; color: var(--text); } .mdb-open b { display: block; font-weight: 600; } .mdb-open span { font-size: 12.5px; color: var(--text-muted); }
+.mdb-open:hover b { text-decoration: underline; } .mdb-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.mdb-amt { display: grid; justify-items: end; gap: 3px; flex: none; max-width: 60%; text-align: right; font-size: 14px; color: var(--text); }
+.mdb-boxes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 24px; padding: 14px 20px 16px; border-top: 1px solid var(--border); font-size: 13.5px; color: var(--text); } .mdb-boxes span { display: block; font-size: 12.5px; color: var(--text-muted); }
+@media (max-width: 1100px) { .mdb-facts, .mdb-boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .mdb-two { grid-template-columns: minmax(0, 1fr); } .mdb-two > * + * { border-left: 0; border-top: 1px solid var(--border); } }
+@media (max-width: 640px) { .mdb-inv { gap: 8px; } .mdb-amt { font-size: 13.5px; } .mdb-facts { padding: 4px 14px 14px; gap: 12px 14px; } .mdb-head, .mdb-inv, .mdb-none, .mdb-boxes { padding-left: 14px; padding-right: 14px; } }
