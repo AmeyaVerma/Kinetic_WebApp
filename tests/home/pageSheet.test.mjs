@@ -1,6 +1,6 @@
 // kr/124: what a page's Excel and PDF may hold, and how several lists share one sheet
 import assert from 'node:assert/strict'
-import { cutPageMoney, joinTables, trimTable } from '../../src/lib/pageSheet.ts'
+import { cutNotes, cutPageMoney, joinTables, trimTable } from '../../src/lib/pageSheet.ts'
 
 const list = { title: 'Bookings', headers: ['', 'Booking', 'Amount', 'Profit', ''], rows: [['', 'B1', '₹100', '₹10', ''], ['', 'B2', '—', '—', '']] }
 const t = trimTable(list)
@@ -30,4 +30,10 @@ assert.deepEqual(two.rowKinds.slice(0, 5), ['band', 'head', 'row', 'row', 'band'
 assert.equal(two.rows.filter((r) => r[0] === 'To do').length, 1)
 assert.ok(two.rows.every((r) => r.length === two.cols.length))
 assert.equal(two.spans.at(-1)[1], two.rows.length)
+
+// the lines under the title (change 21): one with an amount or a profit stays off the file of someone who may not export those
+const notes = ['Financial year 2026-27', 'We owe ₹6.48 L to 4 vendors', 'Shown: Profit · By customer']
+assert.deepEqual(cutNotes(notes, { amount: true, profit: true }), notes)
+assert.deepEqual(cutNotes(notes, { amount: false, profit: true }), [notes[0], notes[2]])
+assert.deepEqual(cutNotes(notes, { amount: false, profit: false }), [notes[0]])
 console.log('page sheet: all passed')

@@ -3,7 +3,7 @@ import { isMoneyColumn, isMoneyHeader } from './exportRules.ts'
 /** kr/124: what a page shows, read from the page itself, as plain tables: the same columns, words and order the person has in front of them, so a download never holds a column that is not theirs to see. */
 export interface PageTable { title: string; headers: string[]; rows: string[][]; total?: string[] }
 
-const ACTIONS = /^(rates?|open|edit|delete|remove|view|review|add|more|download|print|copy|call|show|hide|change|upload|approve|reject|send|pdf|excel|csv|select|pick|clear|close|menu|start|show (fewer|less|\d+ more|all.*)|save view|→|↗|›|⋯|…|\.\.\.)$/i
+const ACTIONS = /^(open( details)? ›|(tap|click|press) (an?|on|the) .*|rates?|open|edit|delete|remove|view|review|add|more|download|print|copy|call|show|hide|change|upload|approve|reject|send|pdf|excel|csv|select|pick|clear|close|menu|start|show (fewer|less|\d+ more|all.*)|save view|→|↗|›|⋯|…|\.\.\.)$/i
 /** A button that does something to the row, by its first word; a button that carries the row's own words (a booking number, a name) is kept. */
 const DOES = /^(record|mark|make|enter|raise|set|connect|match|add|edit|open|upload|download|send|remove|delete|cancel|approve|reject|review|check|view|show|hide|continue|discard|re-?issue|copy)\b/i
 const NOT_DATA = 'svg,script,style,template,input[type=checkbox],input[type=radio],input[type=file],.sr-only,[aria-hidden=true],[data-no-export]'
@@ -123,6 +123,33 @@ export function readPage(root: Element): PageTable[] {
   return found.filter((x): x is { at: Element; t: PageTable } => !!x.t && x.t.rows.length > 0)
     .sort((a, b) => (a.at.compareDocumentPosition(b.at) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)).map((x) => x.t)
 }
+
+const shownText = (e: Element) => tidy(blocks(e).join(' '))
+/** What to press is for the screen, not for the file. */
+const noHowTo = (t: string) => t.split(/(?<=\.)\s+/).filter((x) => !/^(click|tap|press|pick|choose)\b/i.test(x)).join(' ')
+const dayWords = (v: string) => v.replace(/^(\d{4})-(\d\d)-(\d\d)$/, '$3/$2/$1')
+const named = (e: Element) => tidy(e.getAttribute('aria-label') ?? e.closest('label')?.firstChild?.textContent ?? '')
+/** A control of one row, or of a pop-up, says nothing about the whole list. */
+const IN_ROW = 'table,li,form,dialog,[role=dialog],[data-no-export],[data-export-note]'
+/**
+ * Change 21: what the page is about, for the lines under the title of a file: the page's own line, the period, the tab, and the filters and search in use.
+ * A period picker carries its period in `data-export-note`, as the buttons alone ("Month") do not say which one.
+ */
+export function pageNotes(root: Element, head?: Element | null): string[] {
+  const at = (q: string) => [...new Set([...(head && !root.contains(head) ? head.querySelectorAll(q) : []), ...root.querySelectorAll(q)])].filter((e) => seen(e))
+  const free = (q: string) => at(q).filter((e) => !e.closest(IN_ROW))
+  const sub = [...(head?.querySelectorAll('p') ?? [])].filter((e) => seen(e) && !e.closest('[data-no-export]')).map((e) => noHowTo(shownText(e))).find(Boolean)
+  const period = at('[data-export-note]').map((e) => tidy(e.getAttribute('data-export-note') ?? ''))
+  const tabs = free('[role=tab][aria-selected=true],button[aria-current=page]').map(shownText)
+  const picked = free('button[aria-pressed=true],[role=radio][aria-checked=true]').map(shownText).filter((x) => x && x.length < 40)
+  const selects = free('select').flatMap((e) => { const x = e as HTMLSelectElement, v = tidy(x.selectedOptions[0]?.textContent ?? ''); return v && (x.selectedIndex > 0 || /\bFY\b|\b20\d\d\b/.test(v)) ? [named(x) ? `${named(x)}: ${v}` : v] : [] })
+  const typed = free('input').flatMap((e) => { const x = e as HTMLInputElement; if (!x.value.trim() || /^(checkbox|radio|file|hidden|password|button|submit)$/.test(x.type)) return []
+    const label = named(x) || tidy(x.placeholder), v = dayWords(x.value.trim()); return [x.type === 'search' || /search|find/i.test(label) ? `Search: ${v}` : label ? `${label}: ${v}` : v] })
+  const used = [...new Set([...tabs, ...picked, ...selects, ...typed])].filter(Boolean)
+  return [...new Set([sub ?? '', ...period, used.length ? `Shown: ${used.join(' · ')}` : ''])].filter(Boolean).map((x) => (x.length > 220 ? `${x.slice(0, 217)}…` : x))
+}
+/** A line with an amount or a profit in it stays off a file of someone who may not export those. */
+export const cutNotes = (notes: string[], may: { amount: boolean; profit: boolean }) => notes.filter((n) => (may.amount || !MONEY.test(n)) && (may.profit || !isMoneyHeader(n)))
 
 const MONEY = /₹|\bINR\b|\bUSD\b|\bEUR\b|\bRs\.?\s?\d|\$\s?\d/i
 /** The same money rules as every other export: without the Accounts tick no amount leaves, without the profit tick no margin, rebate or profit; also where a list has no column heading to go by. */
