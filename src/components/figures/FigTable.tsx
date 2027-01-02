@@ -46,8 +46,8 @@ const dec = (n: number) => String(Math.round(n * 100) / 100)
  * One table of figures: sorted by a press on a heading, its total at the foot, the first rows and then all of them, and the same table as PDF and Excel.
  * A row opens what stands behind it.
  */
-export function FigTable<T>({ title, note, cols, rows, id, to, max = 10, period, empty, foot, testId, total = true }: {
-  title: string; note?: ReactNode; cols: Col<T>[]; rows: T[]; id: (r: T) => string; to?: (r: T) => string | null; max?: number; /** lines printed under the title of the files */ period: string[]; empty: string; foot?: ReactNode; testId?: string; total?: boolean
+export function FigTable<T>({ title, note, cols, rows, id, to, max = 10, period, empty, foot, testId, total = true, totalWord = 'Total' }: {
+  title: string; note?: ReactNode; cols: Col<T>[]; rows: T[]; id: (r: T) => string; to?: (r: T) => string | null; max?: number; /** lines printed under the title of the files */ period: string[]; empty: string; foot?: ReactNode; testId?: string; total?: boolean; /** what the last row is called */ totalWord?: string
 }) {
   const go = useNavigate(), [all, setAll] = useShowAll(), [by, setBy] = useState<{ i: number; down: boolean } | null>(null)
   const val = (c: Col<T>, r: T) => c.v(r)
@@ -55,7 +55,7 @@ export function FigTable<T>({ title, note, cols, rows, id, to, max = 10, period,
   const sums = cols.map((c) => (!c.num || c.sum === false ? null : c.sum !== undefined ? c.sum : rows.every((r) => val(c, r) === null) ? null : rows.reduce((a, r) => a + (Number(val(c, r)) || 0), 0)))
   const cell = (c: Col<T>, r: T) => { if (c.file) return c.file(r); const v = val(c, r); return v === null ? '' : typeof v === 'number' ? dec(v) : v }
   const withTotal = total && rows.length > 1 && sums.some((s) => s !== null)
-  const spec = () => ({ title, heading: [title], subtitle: period, noGroups: true, cols: cols.map((c) => ({ label: c.head, group: '' })), rows: [...list.map((r) => cols.map((c) => cell(c, r))), ...(withTotal ? [cols.map((_, i) => (i === 0 ? 'Total' : sums[i] === null ? '' : dec(sums[i]!)))] : [])], rowKinds: [...list.map(() => 'row' as const), ...(withTotal ? ['total' as const] : [])] })
+  const spec = () => ({ title, heading: [title], subtitle: period, noGroups: true, cols: cols.map((c) => ({ label: c.head, group: '' })), rows: [...list.map((r) => cols.map((c) => cell(c, r))), ...(withTotal ? [cols.map((_, i) => (i === 0 ? totalWord : sums[i] === null ? '' : dec(sums[i]!)))] : [])], rowKinds: [...list.map(() => 'row' as const), ...(withTotal ? ['total' as const] : [])] })
   const shown = all ? list : list.slice(0, max)
   return <Card title={<span>{title}{rows.length > max && !all && <span className="ml-2 text-[12.5px] font-normal text-text-muted">{max} of {rows.length}</span>}</span>} right={rows.length ? <FileButtons spec={spec} file={`${title}, ${period[0] ?? ''}`} /> : undefined}>
     <div data-testid={testId}>
@@ -66,7 +66,7 @@ export function FigTable<T>({ title, note, cols, rows, id, to, max = 10, period,
         <tbody>{shown.map((r) => { const href = to?.(r); return <tr key={id(r)} className={href ? 'cf-row-link' : undefined} onClick={href ? (e) => { if (!(e.target as HTMLElement).closest('a, button')) go(href) } : undefined}>
           {cols.map((c, i) => { const v = val(c, r); return <td key={c.head} className={[c.num ? 'r' : '', c.wrap ? 'cf-wrap' : '', c.strong ? 'cf-strong' : '', c.tone && typeof v === 'number' ? c.tone(v) : ''].filter(Boolean).join(' ') || undefined}>
             {i === 0 && href ? <a className="oex-link" href={href} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); go(href) }}>{c.show ? c.show(r) : v}</a> : c.show ? c.show(r) : v === null || v === '' ? <span className="oex-mut">—</span> : typeof v === 'number' ? (c.fmt ?? plain)(v) : v}</td> })}</tr> })}</tbody>
-        {withTotal && <tfoot><tr>{cols.map((c, i) => <td key={c.head} className={c.num ? 'r' : undefined}>{i === 0 ? 'Total' : sums[i] === null ? '' : (c.fmt ?? plain)(sums[i]!)}</td>)}</tr></tfoot>}
+        {withTotal && <tfoot><tr>{cols.map((c, i) => <td key={c.head} className={c.num ? 'r' : undefined}>{i === 0 ? totalWord : sums[i] === null ? '' : (c.fmt ?? plain)(sums[i]!)}</td>)}</tr></tfoot>}
       </table></div>}
       {rows.length > max && <p className="cf-foot"><button type="button" className="oex-link" onClick={() => setAll((x) => !x)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button></p>}
       {foot && <p className="cf-foot">{foot}</p>}

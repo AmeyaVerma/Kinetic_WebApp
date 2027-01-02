@@ -33,6 +33,15 @@ type Building = MatchRow & { s: Unit[]; b: Unit[] }
 /** The line's own freight invoice, or a charge on it named freight. */
 const saleGroup = (name: string): Group => (isFreightLine(name) || /^endorsement$/i.test(name.trim()) ? 'freight' : 'local')
 
+/** The charges of one purchase invoice in rupees, and what its total holds beyond them. The bill's total is in rupees: what its rupee charges leave over is its charges in dollars, at the bill's own rate. */
+export function billLines(b: BuyDoc): { lines: { name: string; qty: number; rate: number; cur: string; inr: number | null }[]; left: number } {
+  const net = b.currency === 'INR' ? b.taxable : null, lines = b.charges.filter((c) => c.qty * c.rate > 0)
+  const inr = sum(lines.filter((c) => c.cur === 'INR').map((c) => c.qty * c.rate)), usd = sum(lines.filter((c) => c.cur !== 'INR').map((c) => c.qty * c.rate)), fx = usd > 0 && net !== null && net - inr > 0 ? (net - inr) / usd : null
+  const good = fx !== null && fx > 60 && fx < 130 // a charge that was not read would make a rate nobody uses
+  const got = usd > 0 ? (good ? net : null) : inr
+  return { lines: lines.map((c) => ({ ...c, inr: c.cur === 'INR' ? c.qty * c.rate : good ? c.qty * c.rate * fx! : null })), left: net !== null && got !== null && net - got > 1 ? r2(net - got) : 0 }
+}
+
 export function matchInvoices(sales: SaleDoc[], all: BuyDoc[], opts: { /** the agent collects the freight, so none is billed here */ noFreight?: boolean } = {}): Match {
   const buys = all.filter((b) => !b.copyOf), checks: Match['checks'] = []
   const groups: MatchGroup[] = (['freight', 'local'] as const).map((key) => {
@@ -54,17 +63,14 @@ export function matchInvoices(sales: SaleDoc[], all: BuyDoc[], opts: { /** the a
         if (net !== null) { const r = rowFor(key === 'freight' && rows.some((x) => isFreightLine(x.name)) ? rows.find((x) => isFreightLine(x.name))!.name : `Invoice ${b.no}`, 'buy'); r.buy = r2((r.buy ?? 0) + net); r.buyText = r.buyText || `Invoice ${b.no}, total only` }
         continue
       }
-      // the bill's total is in rupees: what its rupee charges leave over is its charges in dollars, at the bill's own rate
-      const inr = sum(lines.filter((c) => c.cur === 'INR').map((c) => c.qty * c.rate)), usd = sum(lines.filter((c) => c.cur !== 'INR').map((c) => c.qty * c.rate)), fx = usd > 0 && net !== null && net - inr > 0 ? (net - inr) / usd : null
-      const good = fx === null || (fx > 60 && fx < 130) // a charge that was not read would make a rate nobody uses
-      for (const c of lines) {
-        const r = rowFor(c.name, 'buy'), v = c.cur === 'INR' ? c.qty * c.rate : fx !== null && good ? c.qty * c.rate * fx : null
-        if (v === null) r.buyIn = `${c.cur} ${num(c.qty * c.rate)}`
-        else r.buy = r2((r.buy ?? 0) + v)
+      const bl = billLines(b)
+      for (const c of bl.lines) {
+        const r = rowFor(c.name, 'buy')
+        if (c.inr === null) r.buyIn = `${c.cur} ${num(c.qty * c.rate)}`
+        else r.buy = r2((r.buy ?? 0) + c.inr)
         r.b.push({ qty: c.qty, rate: c.rate, cur: c.cur })
       }
-      const got = usd > 0 ? (good && fx !== null ? net : null) : inr
-      if (net !== null && got !== null && net - got > 1) { const r = rowFor(`Other charges on ${b.no}`, 'buy'); r.buy = r2((r.buy ?? 0) + net - got); r.buyText = 'not read one by one' }
+      if (bl.left) { const r = rowFor(`Other charges on ${b.no}`, 'buy'); r.buy = r2((r.buy ?? 0) + bl.left); r.buyText = 'not read one by one' }
     }
     for (const r of rows) { r.saleText = r.saleText || each(r.s); r.buyText = r.buyText || each(r.b) }
     const sold = rows.some((r) => r.sale !== null)

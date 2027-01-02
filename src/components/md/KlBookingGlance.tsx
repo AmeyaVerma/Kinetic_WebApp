@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { shortDay } from '../../lib/bookingGlance'
@@ -10,18 +10,27 @@ import { KlVoyage } from '../kinetic/KlBookingTop'
 import { hblWords } from '../kinetic/KlPapersCard'
 import { KlReleaseGate } from '../kinetic/KlReleaseGate'
 import { useKlGlance } from '../kinetic/useKlGlance'
-import { AdminOnly, Card, OpsPage } from '../ops/ui'
+import { Card, OpsPage } from '../ops/ui'
 import { Pill } from '../ops/UrgentList'
 import { fmtDay, inr, plural } from '../ops/format'
 import { Bk } from '../rks-booking/ui'
 import { DocPdf, type DocToOpen } from './DocPdf'
 import { InvoiceMatch } from './InvoiceMatch'
-import { MdFact, MdFacts, MdNote, MdWait } from './MdRow'
+import { CompareTwo, InvoicesBoth } from './InvoicesBoth'
+import { Fact, Facts, LocalProfit } from './MdbParts'
+import { useBookingInvoices } from './useBookingInvoices'
+import { MdNote, MdWait } from './MdRow'
+import { KlNvRatesCard } from '../kinetic/KlNvRatesCard'
+import { QuickMissing } from '../quick/QuickParts'
+import { useDataStore } from '../../store/useDataStore'
+import { portShown } from '../../lib/portDisplay'
+import { teuOfType } from '../reports/ops/teu'
 
 /**
  * Booking at a glance for an NVOCC booking on the MD view (C3, SQL 3682, 3683): where it is, its papers, the containers, the money and the margin on one screen, for reading.
  * One thing can be done here: the release of the House BL or the DO before payment, with a reason, by the same card and the same rule as on the booking (KlReleaseGate, SQL 3521);
- * a missing paper is never offered. Admins only: the money comes from a function that refuses anybody else.
+ * a missing paper is never offered. January change 8: the shipment first, then the rates card, then the sales and purchase invoices side by side; any two open against one another.
+ * Admins only: the money comes from a function that refuses anybody else.
  */
 interface Bill { id: string; no: string; kind: string; type: string | null; currency: string; owed: number; late: number; /** a proforma with no approval (SQL 4032): not owed yet */ hold?: string | null }
 interface Money {
@@ -30,10 +39,8 @@ interface Money {
   sell: { currency: string; amount: number }[]; slot: { type: string; boxes: number; rate: number; currency: string; partner: string | null }[]
 }
 interface Profit { income: number | null; cost: number | null; profit: number | null; missing: string[] | null }
-const TYPE: Record<string, string> = { freight: 'Freight invoice', local: 'Local invoice', additional_local: 'Additional local invoice' }
 const num = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 })
 const cash = (cur: string, n: number) => (cur === 'INR' ? inr(n) : `${cur} ${num(n)}`)
-const link = 'inline-flex min-h-9 items-center px-1 font-semibold text-link hover:underline max-md:min-h-10'
 const none = (t = 'Not yet') => <span className="text-text-muted">{t}</span>
 
 /** Where a container is: the last date it has. */
@@ -62,7 +69,11 @@ function Glance({ id }: { id: string }) {
   const [m, setM] = useState<Money | null | undefined>(undefined), [profit, setProfit] = useState<Profit | null>(null)
   const [boxes, setBoxes] = useState<KlBoxRow[] | null | undefined>(undefined)
   const [doc, setDoc] = useState<DocToOpen | null>(null)
-  const g = useKlGlance(id, true, String(again))
+  const g = useKlGlance(id, true, String(again)), invoices = useBookingInvoices({ booking: id, again }), more = useMore(id)
+  const [ticked, setTicked] = useState<string[]>([]), [sp] = useSearchParams(), pair = sp.get('compare')?.split(',') ?? null
+  // the rates card is the booking page's own, so it takes the booking as that page has it
+  const own = useDataStore((s) => s.bookings.find((b) => b.dbId === id)), fetchOne = useDataStore((s) => s.refreshBooking)
+  useEffect(() => { void fetchOne(id) }, [id, fetchOne])
   useEffect(() => {
     let on = true
     void Promise.resolve(supabase.rpc('kl_booking_glance_md', { p_booking: id })).then(({ data, error }) => { if (on) setM(error ? null : (data as Money | null)) }, () => { if (on) setM(null) })
@@ -80,53 +91,77 @@ function Glance({ id }: { id: string }) {
   if (!m || !g) return (
     <OpsPage title={m?.ref ?? 'Booking'} actions={actions}><Card>{m === undefined || (m && g === undefined) ? <MdWait /> : <MdNote bad>The booking was not found, or could not be read just now. Reload to try again.</MdNote>}</Card></OpsPage>
   )
-  const pdf = (d: DocToOpen) => <button type="button" className={link} aria-label={`Open the PDF of ${d.title}`} onClick={() => setDoc(d)}>PDF</button>
   const list = boxes ?? [], over = list.filter((b) => !b.back && (b.over ?? 0) > 0), left = list.filter((b) => !b.back), due = left.map((b) => b.last_day).filter((d): d is string => !!d).sort()[0]
   const owed = [...m.bills.filter((b) => !b.hold).reduce((a, b) => a.set(b.currency, (a.get(b.currency) ?? 0) + b.owed), new Map<string, number>())].filter(([, v]) => v > 0)
+  const count = boxCount(m), who = m.customer || 'Customer not set', held = new Map(m.bills.map((b) => [b.id, b]))
+  if (pair) return <OpsPage title="Compare two invoices" sub={`${m.ref} · ${who}`} actions={<button type="button" className="ops-btn" onClick={() => { if ((window.history.state as { idx?: number } | null)?.idx) nav(-1); else nav(`/nvocc/${id}`) }}><ArrowLeft size={15} aria-hidden="true" />Back to {m.ref}</button>}>
+    <CompareTwo got={invoices} ids={pair} boxes={count.n} of={`${m.ref}, ${who}`} onOpen={setDoc} /><DocPdf doc={doc} onClose={() => setDoc(null)} />
+  </OpsPage>
+  const state = (x: string) => { const i = held.get(x); return !i ? null : i.hold && i.owed > 0 ? <Pill tone="muted">{i.hold}</Pill> : i.owed > 0 ? <Pill tone={i.late ? 'danger' : 'warn'}>{cash(i.currency, i.owed)} {i.late ? `· ${plural(i.late, 'day')} late` : 'to pay'}</Pill> : <Pill tone="ok">Paid</Pill> }
+  const tick = (x: string) => setTicked((l) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x].slice(-2)))
   const terms = g.terms ? `${g.terms}, ${g.agent_collects ? 'the agent collects' : 'we collect'}` : null
   return (
-    <OpsPage title={m.ref} sub={[m.customer || 'Customer not set', `${m.pol || 'POL'} → ${m.final || m.pod || 'POD'}`, m.vessel, m.boxes || (m.qty ? `${m.qty} × ${m.size ?? 'containers'}` : '')].filter(Boolean).join(' · ')} actions={actions}>
+    <OpsPage title={m.ref} sub={[m.customer || 'Customer not set', `${m.pol || 'POL'} → ${m.final || m.pod || 'POD'}`, m.vessel, boxCount(m).words].filter(Boolean).join(' · ')} actions={actions}>
       <Bk><div className="bk-card bkt !pt-2" data-testid="glance-voyage"><p className="text-[13px] font-semibold text-text">{g.status}{`, ${klKind(g)}`}</p><KlVoyage b={{ dbId: id, cancelled: g.cancelled }} g={g} onHold={g.held} /></div></Bk>
-      <div className="g12-fit mt-4 grid grid-cols-1" data-testid="kl-booking-glance">
-        <Card title="Papers">
-          <MdFacts>
-            {g.hbl.length ? hblWords(g).map((h) => <MdFact key={h.no} k="House BL"><span className="text-right">{h.no}<span className="block text-[12px] text-text-muted">{h.is}</span></span></MdFact>) : <MdFact k="House BL">{none('Not made in the ERP')}</MdFact>}
-            <MdFact k="Line's MBL">{mblWords(g) ?? none()}</MdFact>
-            {g.import && <MdFact k="Line's DO">{g.line_do?.on ? `Received ${fmtDay(g.line_do.on)}` : g.line_do?.none ? 'Not needed' : none()}</MdFact>}
-            {g.import && <MdFact k="Our DO">{g.do ? <span className="text-right">{g.do.no}<span className="block text-[12px] text-text-muted">Issued {fmtDay(g.do.on)}{g.do.till ? `, valid till ${fmtDay(g.do.till)}` : ''}</span></span> : g.do_marked ? `Released ${fmtDay(g.do_marked)}` : none('Not issued')}</MdFact>}
-            <MdFact k="Line">{g.line || none('Not set')}</MdFact>
-            <MdFact k="Freight terms">{terms ?? <Pill tone="danger">Not set</Pill>}</MdFact>
-          </MdFacts>
-        </Card>
-        <Card title="Containers">
-          {boxes === undefined ? <MdWait /> : boxes === null ? <MdNote bad>The containers could not be read just now.</MdNote> : <>
-            <MdFacts>
-              <MdFact k="Empties back">{g.empties.back} of {list.length || g.qty}</MdFact>
-              {due && <MdFact k="Last free day"><Pill tone={due < g.today ? 'danger' : 'muted'}>{fmtDay(due)}</Pill></MdFact>}
-              <MdFact k="Detention">{over.length ? <Pill tone="danger">{plural(over.reduce((a, b) => a + (b.over ?? 0), 0), 'day')} on {plural(over.length, 'container')}</Pill> : list.length ? 'None' : none('No container yet')}</MdFact>
-              {list.slice(0, 12).map((b) => <MdFact key={b.no} k={<span className="tabular-nums">{b.no}{b.size ? <span className="block text-[12px]">{b.size}</span> : null}</span>}><span className="text-right text-[13px]">{whereIs(b)}</span></MdFact>)}
-            </MdFacts>
-            {list.length > 12 && <p className="border-t border-border px-5 py-2.5 text-[12px] text-text-muted max-md:px-4">And {list.length - 12} more, on the full booking.</p>}
-          </>}
-        </Card>
-        <Card title={<span className="inline-flex items-center gap-2">Money <AdminOnly /></span>} right={<Link className="ops-link inline-flex min-h-9 items-center max-md:min-h-10" to={`/nvocc/${id}?full=1&tab=rates`}>Rates</Link>}>
-          <MdFacts>
-            <MdFact k="Customer owes"><b className={`text-[15px] font-bold tabular-nums ${owed.length ? 'text-danger' : ''}`}>{!m.bills.length ? 'Not invoiced yet' : owed.length ? owed.map(([c, v]) => cash(c, v)).join(' + ') : inr(0)}</b></MdFact>
-            {m.bills.map((i) => <MdFact key={i.id} k={<>{TYPE[i.type ?? ''] ?? i.kind}<span className="block text-[12px]">{i.no}{i.kind === 'Proforma' ? ', proforma' : ''}</span></>}>
-              {i.hold && i.owed > 0 ? <Pill tone="muted">{i.hold}</Pill> : i.owed > 0 ? <Pill tone={i.late ? 'danger' : 'warn'}>{cash(i.currency, i.owed)} {i.late ? `· ${plural(i.late, 'day')} late` : 'to pay'}</Pill> : <Pill tone="ok">Paid</Pill>}{pdf({ kind: 'sale', id: i.id, title: `${i.kind} ${i.no}`, sub: m.customer ?? undefined })}</MdFact>)}
-            {m.buys.map((b) => <MdFact key={b.id} k={<>Line or vendor invoice<span className="block break-all text-[12px]">{[b.vendor, b.no].filter(Boolean).join(' · ')}</span></>}>{b.total !== null && <span className="tabular-nums">{cash(b.currency, b.total)}</span>}{pdf({ kind: 'buy', id: b.id, title: b.no || 'Line or vendor invoice', sub: b.vendor ?? undefined })}</MdFact>)}
-            <MdFact k="Sell">{m.sell.length ? <span className="tabular-nums">{m.sell.map((x) => cash(x.currency, x.amount)).join(' + ')}</span> : <Pill tone="danger">Not entered</Pill>}</MdFact>
-            {m.slot.length ? m.slot.map((x) => <MdFact key={`${x.type}${x.partner}`} k={<>Slot cost, {x.type}{x.partner ? <span className="block text-[12px]">{x.partner}</span> : null}</>}><span className="tabular-nums">{x.boxes} × {cash(x.currency, x.rate)}</span></MdFact>) : <MdFact k="Slot cost"><Pill tone="danger">Not entered</Pill></MdFact>}
-            <MdFact k="Profit"><Margin p={profit} /></MdFact>
-          </MdFacts>
-        </Card>
+      <QuickMissing id={id} seen={again} />
+      <div className="mt-4 grid gap-4" data-testid="kl-booking-glance">
+        <Card title="Shipment"><Facts testId="glance-shipment">
+          <Fact k="Line">{g.line}</Fact>
+          <Fact k="Shipper">{more?.shipper}</Fact>
+          <Fact k="Consignee">{more?.consignee}</Fact>
+          <Fact k="Containers" sub={list.length || g.qty ? `${g.empties.back} of ${list.length || g.qty} empty back` : undefined}>{count.words && `${count.words} · ${plural(count.teu, 'TEU')}`}</Fact>
+          <Fact k="POL">{m.pol && portShown(m.pol)}</Fact>
+          <Fact k="POD" sub={m.final && m.final !== m.pod ? `Final: ${m.final}` : undefined}>{m.pod && portShown(m.pod)}</Fact>
+          <Fact k="Vessel">{m.vessel}</Fact>
+          <Fact k="Agent">{more?.agents}</Fact>
+          <Fact k="House BL">{g.hbl.length ? hblWords(g).map((h) => <span key={h.no} className="block">{h.no}<small>{h.is}</small></span>) : none('Not made in the ERP')}</Fact>
+          <Fact k="Line's MBL">{mblWords(g) ?? none()}</Fact>
+          <Fact k="ETD">{g.etd && fmtDay(g.etd)}</Fact>
+          <Fact k={g.arrival ? 'ATA' : 'ETA'}>{(g.arrival ?? g.eta) && fmtDay(g.arrival ?? g.eta)}</Fact>
+          <Fact k="Freight terms">{terms ?? <Pill tone="danger">Not set</Pill>}</Fact>
+          {g.import && <Fact k="Line's DO">{g.line_do?.on ? `Received ${fmtDay(g.line_do.on)}` : g.line_do?.none ? 'Not needed' : none()}</Fact>}
+          {g.import && <Fact k="Our DO" sub={g.do ? `Issued ${fmtDay(g.do.on)}${g.do.till ? `, valid till ${fmtDay(g.do.till)}` : ''}` : undefined}>{g.do ? g.do.no : g.do_marked ? `Released ${fmtDay(g.do_marked)}` : none('Not issued')}</Fact>}
+          {due && <Fact k="Last free day"><Pill tone={due < g.today ? 'danger' : 'muted'}>{fmtDay(due)}</Pill></Fact>}
+          <Fact k="Detention">{over.length ? <Pill tone="danger">{plural(over.reduce((a, b) => a + (b.over ?? 0), 0), 'day')} on {plural(over.length, 'container')}</Pill> : list.length ? 'None' : none('No container yet')}</Fact>
+        </Facts></Card>
+        {own && <Bk><KlNvRatesCard key={`${id}${again}`} booking={own} locked={g.closed || g.cancelled} onMore={() => nav(`/nvocc/${id}?full=1&tab=rates`)} /></Bk>}
+        <LocalProfit id={id} teu={count.teu} again={again}><div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3 text-[13.5px] max-md:px-4" data-testid="kl-profit"><span className="text-text">Profit of the whole booking, every cost in</span><Margin p={profit} /></div></LocalProfit>
+        <InvoicesBoth got={invoices} customer={m.customer} head={m.bills.length ? <>Outstanding <b className={`tabular-nums ${owed.length ? 'text-danger' : 'text-text'}`}>{owed.length ? owed.map(([c, v]) => cash(c, v)).join(' + ') : inr(0)}</b></> : undefined} state={state} ticked={ticked} onTick={tick} onCompare={() => nav(`/nvocc/${id}?compare=${ticked.join(',')}`)} onOpen={setDoc} />
+        <InvoiceMatch got={invoices} noFreight={!!g.agent_collects} />
+        <Card title="Containers">{boxes === undefined ? <MdWait /> : boxes === null ? <MdNote bad>The containers could not be read just now.</MdNote> : !list.length ? <MdNote>{g.qty ? `${plural(g.qty, 'container')} booked, no numbers yet.` : 'No containers yet.'}</MdNote> : <>
+          <div className="mdb-boxes">{list.slice(0, 20).map((b) => <div key={b.no}><b className="font-semibold tabular-nums">{b.no}</b>{b.size && ` ${b.size}`}<span>{whereIs(b)}</span></div>)}</div>
+          {list.length > 20 && <p className="cf-foot">And {list.length - 20} more, on the full booking.</p>}</>}</Card>
       </div>
-      <div className="mt-4"><InvoiceMatch booking={id} again={again} noFreight={!!g.agent_collects} onOpen={setDoc} /></div>
       <div className="mt-4"><KlReleaseGate key={again} bookingId={id} bookingRef={m.ref} onChanged={changed} /></div>
       {g.passes[0] && <p className="mt-2 text-[12px] text-text-muted">Last pass: {g.passes[0].what} by {g.passes[0].by}, {shortDay(g.passes[0].on, g.today)}</p>}
       <DocPdf doc={doc} onClose={() => setDoc(null)} />
     </OpsPage>
   )
+}
+
+/** "1 × 20GP + 1 × 40HC" as booked: how many, the TEUs, and the words the ERP writes, 1x20'GP + 1x40'HC. */
+export function boxCount(m: Pick<Money, 'boxes' | 'qty' | 'size'>): { n: number; teu: number; words: string } {
+  const l = (m.boxes ? m.boxes.split('+') : m.qty ? [`${m.qty} × ${m.size ?? ''}`] : []).map((x) => /^\s*(\d+)\s*×\s*(.*?)\s*$/.exec(x)).filter((x): x is RegExpExecArray => !!x).map((x) => ({ n: Number(x[1]), t: x[2] }))
+  return { n: l.reduce((a, x) => a + x.n, 0), teu: l.reduce((a, x) => a + x.n * teuOfType(x.t), 0), words: l.map((x) => `${x.n}x${x.t ? x.t.replace(/^(\d{2})\D?(?=\D|$)/, (s, f) => (s.length > 2 && !/[A-Z]/i.test(s[2]) ? `${f}'` : `${f}'${s.slice(2)}`)) : 'containers'}`).join(' + ') }
+}
+
+interface More { shipper: string | null; consignee: string | null; agents: string | null }
+/** The parties and our agents, from the booking itself. */
+function useMore(id: string): More | null {
+  const [c, setC] = useState<More | null>(null)
+  useEffect(() => {
+    let on = true
+    void (async () => {
+      const { data } = await supabase.from('bookings').select('shipper, consignee, origin_agent_id, destination_agent_id, pod_agent_id').eq('id', id).maybeSingle()
+      const b = data as { shipper: string | null; consignee: string | null; origin_agent_id: string | null; destination_agent_id: string | null; pod_agent_id: string | null } | null
+      if (!b) return
+      const ids = [...new Set([b.origin_agent_id, b.destination_agent_id, b.pod_agent_id].filter((x): x is string => !!x && /^[0-9a-f-]{36}$/i.test(x)))]
+      const { data: a } = ids.length ? await supabase.from('agents').select('name').in('id', ids) : { data: null }
+      if (on) setC({ shipper: b.shipper, consignee: b.consignee, agents: ((a as { name: string }[] | null) ?? []).map((x) => x.name).join(', ') || null })
+    })().catch(() => undefined)
+    return () => { on = false }
+  }, [id])
+  return c
 }
 
 /** A figure only when every cost is in; otherwise what is missing, in words. */
