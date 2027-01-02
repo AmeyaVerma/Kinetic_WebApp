@@ -5,7 +5,7 @@ import ts from 'typescript'
 const load = (f, map = {}) => { let js = ts.transpileModule(readFileSync(new URL(`../../src/lib/${f}`, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
   for (const [k, v] of Object.entries(map)) js = js.replaceAll(`'${k}'`, `'${v}'`); return 'data:text/javascript;base64,' + Buffer.from(js).toString('base64') }
 const none = 'data:text/javascript,export const supabase = null; export const portShown = (x) => x; export const farOff = () => false; export const LARGE_FIRST_RATE = 5e5'
-const { reeferBoxes, everyBooking, sumWords, typedAmount, sheetDiff, withChanges } = await import(load('reeferLocals.ts', { './supabaseClient': none, './localCharges': load('localCharges.ts', { './supabaseClient': none, './portDisplay': none, './typedChecks': none }) }))
+const { reeferBoxes, everyBooking, sumWords, typedAmount, sheetDiff, withChanges } = await import(load('reeferLocals.ts', { './localWords': load('localWords.ts', {}), './supabaseClient': none, './localCharges': load('localCharges.ts', { './supabaseClient': none, './portDisplay': none, './typedChecks': none }) }))
 const p = 'NHAVA SHEVA'
 for (const type of ['40RF', '40RH', '40REF', '40 ft reefer', '40 ft HC reefer', "40'RF"]) assert.equal(reeferBoxes({ pol: p, type, count: 3 }), 3, type)
 for (const type of ['20RF', '40HC', '40GP', '40FR', '40OT', '20 ft reefer', '40 ft dry', '']) assert.equal(reeferBoxes({ pol: p, type, count: 3 }), 0, type)

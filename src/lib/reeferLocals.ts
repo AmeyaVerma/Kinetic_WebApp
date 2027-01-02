@@ -1,5 +1,7 @@
 import { supabase } from './supabaseClient'
-import { amt } from './localCharges'
+import { money, type SheetDiff } from './localWords'
+
+export { money, sumWords, typedAmount, type SheetDiff } from './localWords'
 
 /** Kinetic's local charges sheet for a 40' reefer export from Nhava Sheva (Siddharth, 27 Dec; SQL 4002). To look at and to change; it puts nothing on an invoice by itself. */
 export const REEFER_SHEET = 'nsa-export-40rf'
@@ -23,22 +25,14 @@ export function reeferBoxes(o: { pol?: string | null; importing?: boolean; type?
   return reefer40(o.type) || reefer40(`${o.size ?? ''} ${o.type ?? ''}`) ? Math.max(1, parseInt(String(o.count ?? ''), 10) || 0) : 0
 }
 
-export const money = (amount: number | null, currency: string) => (amount == null ? 'At actuals' : currency === 'USD' ? `$${amt(amount)}` : `₹${amt(amount)}`)
 /** What applies to every booking: containers and one BL. The BL fee goes by the number of containers. */
 export function everyBooking(rows: SheetRow[], boxes: number): Record<string, number> {
   const out: Record<string, number> = {}
   for (const r of rows) if (r.main && r.amount != null && !(r.from && boxes < r.from) && !(r.to && boxes > r.to)) out[r.currency] = Math.round(((out[r.currency] ?? 0) + r.amount * (r.per === 'container' ? boxes : 1)) * 100) / 100
   return out
 }
-export const sumWords = (s: Record<string, number>) => Object.keys(s).sort().map((c) => money(s[c], c)).join(' + ') || 'Nothing set'
 export const withChanges = (rows: SheetRow[], ch: SheetChanges): SheetRow[] => rows.map((r) => (ch[r.key] ? { ...r, ...ch[r.key] } : r))
 
-/** An amount as typed: '' = at actuals, undefined = not an amount */
-export function typedAmount(t: string): number | null | undefined {
-  const s = t.replace(/[,\s₹$]/g, '')
-  return s === '' ? null : /^\d{1,9}(\.\d{1,2})?$/.test(s) ? Number(s) : undefined
-}
-export interface SheetDiff { name: string; was: string; now: string }
 const say = (r: SheetRow) => [money(r.amount, r.currency), PER_WORD[r.per]].filter(Boolean).join(' ')
 /** What a save changes, in words, for "Are you sure?" */
 export function sheetDiff(a: SheetRow[], b: SheetRow[]): SheetDiff[] {

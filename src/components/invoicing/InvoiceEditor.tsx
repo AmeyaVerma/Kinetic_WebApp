@@ -139,7 +139,7 @@ const DELETE_REASONS = ['Raised in error', 'Duplicate of another invoice', 'Wron
 const isNoteDoc = (k?: string | null) => k === 'Credit Note' || k === 'Debit Note'
 
 export function InvoiceEditor({
-  invoiceId, docType, booking, ff, prefillLines, prefillParty, against, startBill, lane, pickBooking, onClose, onCreditNote,
+  invoiceId, docType, booking, ff, prefillLines, prefillParty, against, startBill, withLocals, lane, pickBooking, onClose, onCreditNote,
 }: {
   invoiceId: string | null
   docType: DocType
@@ -151,6 +151,8 @@ export function InvoiceEditor({
   against?: InvoiceRow | null
   /** The type a new invoice starts with, when the button that opened it named one. */
   startBill?: BillType
+  /** A new invoice that starts with the locals saved on the booking (Kinetic NVOCC, SQL 4098). */
+  withLocals?: boolean
   /** Mode and lane of the booking or shipment, used to find a matching rate card. */
   lane?: Lane
   /** Opened from Invoicing (23 Dec): the booking is chosen here, or left empty. Gives the lines to start with, if any. */
@@ -540,7 +542,7 @@ export function InvoiceEditor({
   const lc = useLocalOnInvoice({
     fromPast: !!pastLocals,
     on: typed && !locked && canEdit && !isNoteDoc(row?.doc_kind), ffId: ff?.id ?? row?.ff_shipment_id ?? null, bookingId: booking?.id ?? row?.booking_id ?? null, partyId: party?.id ?? null, date, currency, invoiceId: row?.id ?? invoiceId ?? null,
-    lines, setLines, local: isLocalBill(billType), auto: !row && !invoiceId && (!prefillLines?.length || !!tookOut) && (pickBooking ? billPick === 'local' : billType === 'local' && (billPick === 'local' || hasLocal === false)), percentDiscount: pctDisc, zeroGst: isSezTreatment(party?.gstTreatment),
+    lines, setLines, local: isLocalBill(billType), withFreight: klNvocc && !!onBk && docType === 'sales' && billType === 'freight', want: !!withLocals && !row && !invoiceId, auto: !withLocals && !row && !invoiceId && (!prefillLines?.length || !!tookOut) && (pickBooking ? billPick === 'local' : billType === 'local' && (billPick === 'local' || hasLocal === false)), percentDiscount: pctDisc, zeroGst: isSezTreatment(party?.gstTreatment),
   })
 
   // SQL 4064: the charge of a freight certificate made for the booking

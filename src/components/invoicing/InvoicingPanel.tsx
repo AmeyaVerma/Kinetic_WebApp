@@ -151,7 +151,7 @@ export interface PrefillCharge { name: string; chargeCodeId: string | null; amou
  * Admin overrides it with a reason.
  */
 export function InvoicingPanel({
-  booking, ff, partyId, partyName, prefill, lane, onHold, closed = false, again = 0, onChanged,
+  booking, ff, partyId, partyName, prefill, withLocals, lane, onHold, closed = false, again = 0, onChanged,
 }: {
   /** goes up when the payments beside this list changed something: it is read again */
   again?: number
@@ -167,6 +167,8 @@ export function InvoicingPanel({
   /** The booking party as written on the booking, when it is not linked to a party. */
   partyName?: string | null
   prefill?: { lines: PrefillCharge[]; nonce: number }
+  /** The booking's saved locals were asked for in a new invoice: a Local one, or the freight invoice with the locals on it (SQL 4098) */
+  withLocals?: { bill: 'local' | 'freight'; nonce: number }
   lane?: { mode?: string | null; origin?: string | null; destination?: string | null }
 }) {
   const isRksKind = useFfKind() === 'rks'
@@ -215,7 +217,7 @@ export function InvoicingPanel({
   const [fromRatesMsg, setFromRatesMsg] = useState('')
   const pf = prefill ?? own
   // 24 Dec (Siddharth): an opened invoice is a step in the history, so Back returns to this booking's invoices and not to the page before the booking
-  const [stepEditor, setEditor] = useStepState<{ id: string | null; docType: DocType; against?: InvoiceRow | null; lines?: EditorLine[]; bill?: BillType }>('editor', (e) => !!e.id)
+  const [stepEditor, setEditor] = useStepState<{ id: string | null; docType: DocType; against?: InvoiceRow | null; lines?: EditorLine[]; bill?: BillType; locals?: boolean }>('editor', (e) => !!e.id)
   const [pickingCredit, setPickingCredit] = useState(false)
   const [noteKind, setNoteKind] = useState<'credit_note' | 'debit_note'>('credit_note')
   const [showPurchase, setShowPurchase] = useState(false)
@@ -284,7 +286,7 @@ export function InvoicingPanel({
   const wanted = sp.get('invoice')
   const asked = !stepEditor && wanted ? rows.find((x) => x.id === wanted) : undefined
   const askedKind = asked && kindOf(asked)
-  const editor = stepEditor ?? (asked && askedKind ? { id: asked.id, docType: askedKind === 'purchase' || askedKind === 'all' ? 'sales' as DocType : askedKind, against: undefined, lines: undefined, bill: undefined } : null)
+  const editor = stepEditor ?? (asked && askedKind ? { id: asked.id, docType: askedKind === 'purchase' || askedKind === 'all' ? 'sales' as DocType : askedKind, against: undefined, lines: undefined, bill: undefined, locals: undefined } : null)
   const closeEditor = () => { if (stepEditor) setEditor(null); else { const next = new URLSearchParams(sp); next.delete('invoice'); setSp(next, { replace: true }) } }
 
   // The charge sheet asks for an invoice prefilled from its selected lines.
@@ -293,6 +295,15 @@ export function InvoicingPanel({
     void linesOf(pf.lines).then((lines) => setEditor({ id: null, docType: 'sales', lines }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pf?.nonce])
+
+  // the booking's saved locals in a new invoice: alone, or after the freight at the booking's sell (SQL 4098)
+  useEffect(() => {
+    if (!withLocals || !booking) return
+    if (withLocals.bill === 'local') return setEditor({ id: null, docType: 'sales', bill: 'local', locals: true })
+    const open = (lines?: EditorLine[]) => setEditor({ id: null, docType: 'sales', bill: 'freight', locals: true, ...(lines?.length ? { lines } : {}) })
+    void nvSell(booking.id, 'freight').then(async (s) => open(await linesOf(s.lines)), () => open())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [withLocals?.nonce])
 
   const counts = useMemo(() => {
     const c: Record<Tab, number> = { all: rows.length, sales: 0, purchase: 0, debit_note: 0, credit_note: 0 }
@@ -309,7 +320,7 @@ export function InvoicingPanel({
     return (
       <InvoiceEditor
         invoiceId={editor.id} docType={editor.docType} booking={booking} ff={ff} prefillLines={editor.lines} prefillParty={partyId || partyName ? { id: partyId ?? null, name: partyName ?? '' } : null}
-        against={editor.against} startBill={editor.bill} lane={lane} onClose={() => { closeEditor(); void load(); onChanged?.() }}
+        against={editor.against} startBill={editor.bill} withLocals={editor.locals} lane={lane} onClose={() => { closeEditor(); void load(); onChanged?.() }}
         key={`${editor.docType}:${editor.id ?? editor.against?.id ?? 'new'}`} onCreditNote={canNote && editor.id && byId.get(editor.id) ? () => setEditor({ id: null, docType: 'credit_note', against: byId.get(editor.id ?? '') }) : undefined}
       />
     )

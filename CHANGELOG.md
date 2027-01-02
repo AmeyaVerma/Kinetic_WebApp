@@ -2,19 +2,23 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Kinetic NVOCC: saved local charges on every booking, put into the local or the freight + locals invoice (`kr/183-saved-locals`)
+Every Kinetic NVOCC booking has its own list of local charges: the standard ones until saved, then its own. Ticked charges go into the local invoice, or into the freight invoice beside the freight, never twice. Admins set the rates; people who make invoices tick what applies.
+**Live steps:** run 4098_saved_locals.sql, then merge. **Roll back:** revert the merge, then 4098_undo.sql (the saved lists are kept).
+
 ## (waiting for approval) Approving invoices on a small laptop, with the buy
 Built in Kin/Rks Dev (`kr/182`). RKS and Kinetic: Invoice approvals, BL approvals and Capt. Khurana's Invoicing. Fedrex unchanged.
 - **182** The invoice has its full height and the page scrolls, instead of a small scrolling box; Reject and Approve stay at the bottom of the screen. On a low screen the title is one line and the check against the booking is one line that names what to check and opens on a click. The booking's buy and the freight margin (final sell less buy less incentive) stand over the invoice while it waits, for Admins only.
 **Live steps:** the website only.
 **Roll back:** revert the merge.
 
-## (waiting for approval) Rates: Sell first
+## 2 Jan 2027: Rates: Sell first
 Built in Kin/Rks Dev (`kr/180`). RKS, Kinetic freight and Kinetic NVOCC. Goes live after `kr/179`.
 - **180** The Rates card has three parts in the order they are put in: 1 Sell (Ocean freight, Incentive, Final sell) in its own block with "Put this in first" until the ocean freight is in, 2 Buy, then Profit. New booking's rates show the same order. No figure or formula changes.
 **Live steps:** the website only.
 **Roll back:** revert the merge.
 
-## (waiting for approval) ODeX HBL Excel: every detail from the HBL
+## 2 Jan 2027: ODeX HBL Excel: every detail from the HBL
 Built in Kin/Rks Dev (`kr/179`). RKS and Kinetic, import freight.
 - **179** IEC, GST, PAN and mail of the consignee and the PAN of the notify party are taken from the HBL wherever it prints them. ODeX's template is unchanged. What the HBL does not print stays empty and is named. On an HBL made out to a bank or to order, the consignee columns take the importer's numbers from the notify party. An MBL date missing on the booking comes from the uploaded MBL.
 **Live steps:** the website only.
