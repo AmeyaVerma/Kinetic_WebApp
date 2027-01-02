@@ -4,6 +4,7 @@ begin;
 insert into k_ select c || '_f', (select f.id from public.ff_shipments f where f.tenant_id = pg_temp.co(c) and f.deleted_at is null and not coalesce(f.on_hold, false) and f.closed_at is null and f.reused_at is null and not exists (select 1 from public.invoices i where i.ff_shipment_id = f.id) order by exists (select 1 from public.ff_containers x where x.ff_shipment_id = f.id), f.created_at desc limit 1) from unnest(array['rks', 'kinetic']) c;
 insert into k_ select 'kinetic_b', b.id from public.bookings b where b.tenant_id = pg_temp.co('kinetic') and b.module = 'nvocc' and not coalesce(b.cancelled, false) and not coalesce(b.voided, false) and not exists (select 1 from public.invoices i where i.booking_id = b.id) and cardinality(public._nv_box_nos(b.id)) = 0 order by b.created_at desc limit 1;
 insert into k_ select c || '_p', (select id from public.parties where tenant_id = pg_temp.co(c) and coalesce(gstin, '') <> '' and coalesce(state, '') <> '' order by created_at limit 1) from unnest(array['rks', 'kinetic']) c;
+insert into public.kyc_overrides (tenant_id, party_id, reason, granted_by, granted_by_name, expires_at) select pg_temp.co(split_part(k.name, '_', 1)), k.id, 'Test', (select id from people_ where who = 'sid'), 'Test', now() + interval '1 day' from k_ k where k.name in ('rks_p', 'kinetic_p');
 delete from public.ff_containers where ff_shipment_id in (select id from k_ where name in ('rks_f', 'kinetic_f'));
 do $n$ begin if exists (select 1 from k_ where id is null) then raise exception 'FAIL no booking to test on: %', (select string_agg(name, ', ') from k_ where id is null); end if; end $n$;
 update public.ff_shipments set number_of_containers = '3', size_of_container = '20', container_type = 'GP' where id in (select id from k_ where name in ('rks_f', 'kinetic_f'));
@@ -13,11 +14,11 @@ create temp table bx as select k.name, x.* from k_ k cross join lateral public.r
 create or replace function pg_temp.mk(c text, bk text, q numeric, rate numeric, cur text default 'USD', disc numeric default 0, t text default 'freight', item text default 'OCEAN FREIGHT CHARGES', old uuid default null) returns uuid language plpgsql as $$ begin
   return public.save_invoice(jsonb_strip_nulls(jsonb_build_object('id', old, 'doc_type', 'sales', 'booking_id', case when bk = 'b' then pg_temp.id(c || '_b') end, 'ff_shipment_id', case when bk = 'f' then pg_temp.id(c || '_f') end, 'party_id', pg_temp.id(c || '_p'), 'invoice_date', current_date, 'currency', 'INR', 'exchange_rate', 84, 'bill_type', t,
     'lines', jsonb_build_array(jsonb_build_object('particulars', item, 'item_id', (select i.id from public.invoice_items i where i.tenant_id = public.auth_tenant_id() and upper(i.name) = upper(item) order by i.active desc limit 1), 'qty', q, 'rate', rate, 'currency', cur, 'ex_rate', case when cur = 'INR' then 1 else 84 end, 'discount', disc, 'gst_rate', case when item ~* 'freight' then 5 else 18 end))))); end $$;
-create or replace function pg_temp.sell(p numeric) returns void language sql security definer as $$ delete from public.ff_agent_rates where ff_shipment_id in (select id from k_);
-  insert into public.ff_agent_rates (tenant_id, ff_shipment_id, container_type, currency, sell_rate, buy_rate) select pg_temp.co(split_part(b.name, '_', 1)), pg_temp.id(b.name), b.size_type, 'USD', p, 11 from bx b $$;
+create or replace function pg_temp.sell(p numeric) returns text language sql security definer as $$ select set_config('app.buy_unlock', '1', true); delete from public.ff_agent_rates where ff_shipment_id in (select id from k_);
+  insert into public.ff_agent_rates (tenant_id, ff_shipment_id, container_type, currency, sell_rate, buy_rate) select pg_temp.co(split_part(b.name, '_', 1)), pg_temp.id(b.name), b.size_type, 'USD', p, 11 from bx b; select set_config('app.buy_unlock', '', true) $$;
 do $t$ declare c text; w text; v uuid; begin
   foreach c in array array['rks', 'kinetic'] loop
-    perform pg_temp.back(); delete from public.ff_agent_rates where ff_shipment_id in (select id from k_);
+    perform pg_temp.back(); perform set_config('app.buy_unlock', '1', true); delete from public.ff_agent_rates where ff_shipment_id in (select id from k_); perform set_config('app.buy_unlock', '', true);
     foreach w in array array['sid', 'sud', 'chi'] loop
       perform pg_temp.be(w, c); perform pg_temp.no(format('select pg_temp.mk(%L, ''f'', 3, 950)', c), 'sell is not entered on this booking');
     end loop;

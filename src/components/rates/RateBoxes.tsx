@@ -37,8 +37,8 @@ function Step({ title, sell, note, children }: { title: string; sell?: boolean; 
   )
 }
 
-export function RateBoxes({ type, qty, currency, f, buyLocked, buyBy, mayEdit, rebateHint, first, ancillary, incentivePaid, mixed, onType }: {
-  type: string; qty: number; currency: string; f: RateFigures; /** the buy is saved: nobody changes it */ buyLocked: boolean; buyBy?: string | null; mayEdit: boolean
+export function RateBoxes({ type, qty, currency, f, buyLocked, buyBy, sellLock, mayEdit, rebateHint, first, ancillary, incentivePaid, mixed, onType }: {
+  type: string; qty: number; currency: string; f: RateFigures; /** the buy is saved: nobody changes it */ buyLocked: boolean; buyBy?: string | null; /** the Tax Invoice issued with this final sell: nobody changes it */ sellLock?: string | null; mayEdit: boolean
   rebateHint?: string; /** the first box takes the cursor */ first?: boolean
   /** one amount for the booking, so it stands with the first container type only */ ancillary?: { value: number | null; cur: string }
   incentivePaid?: boolean; /** buy and sell in two currencies: no profit per container */ mixed?: boolean; onType: (k: RateBoxKey, v: number | null) => void
@@ -51,10 +51,12 @@ export function RateBoxes({ type, qty, currency, f, buyLocked, buyBy, mayEdit, r
   const no = (k: RateBoxKey, hint: ReactNode) => (minus === k ? <b className="text-er" role="alert">Not below zero</b> : hint)
   return (
     <div className="bk-colours rc rc-steps" data-testid="rate-boxes">
-      <Step title="Sell" sell note={f.ocean ? null : 'Put this in first'}>
-        <Box label="Ocean freight" hint={no('ocean', `Per ${unit}`)}>{box('ocean', 'Ocean freight', f.ocean, AMT.sell)}</Box>
+      <Step title="Sell" sell note={f.ocean || sellLock ? null : 'Put this in first'}>
+        {sellLock ? <Box label="Ocean freight" hint="Final sell − incentive"><Fixed value={f.ocean} tone={AMT.sell} lock testid="ocean-locked" /></Box>
+          : <Box label="Ocean freight" hint={no('ocean', `Per ${unit}`)}>{box('ocean', 'Ocean freight', f.ocean, AMT.sell)}</Box>}
         <Box label="Incentive" hint={no('incentive', incentivePaid ? 'Marked as paid' : 'Admins only')}>{box('incentive', 'Incentive', f.incentive, AMT.incentive, incentivePaid)}</Box>
-        <Box label="Final sell" hint="Ocean freight + incentive"><Fixed value={finalSell(f.ocean, f.incentive)} tone={AMT.sell} testid="final-sell" /></Box>
+        <Box label="Final sell" hint={sellLock ? `Locked by ${sellLock}` : 'Ocean freight + incentive'}><Fixed value={finalSell(f.ocean, f.incentive)} tone={AMT.sell} lock={!!sellLock} testid="final-sell" /></Box>
+        {sellLock && <p className="rc-locked" data-testid="sell-locked">Tax Invoice {sellLock} is issued with this final sell, so nobody can change it. It opens again only when that Tax Invoice is credited in full.</p>}
       </Step>
       <Step title="Buy">
         {buyLocked ? <Box label="Buy" hint={`${buyBy ? `Entered by ${buyBy} · l` : 'L'}ocked`}><Fixed value={f.buy} tone={AMT.buy} lock testid="buy-locked" /></Box>

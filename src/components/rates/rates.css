@@ -8,6 +8,7 @@
 .rc-box input { width: 100%; font-size: 15px; font-weight: 600; }
 .rc-fix { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 42px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--bk-border); background: var(--bk-head); font-size: 15px; font-weight: 600; overflow: hidden; white-space: nowrap; }
 .rc-fix svg { flex: none; color: var(--bk-muted); }
+.rc-locked { grid-column: 1 / -1; font-size: 12px; line-height: 1.45; color: var(--bk-muted); }
 .rc-steps { display: grid; gap: 14px; }
 .rc-step:not(.sell) { padding: 0 14px; }
 .rc-step.sell { padding: 12px 14px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--bk-accent) 32%, transparent); background: color-mix(in srgb, var(--bk-accent) 6%, transparent); }

@@ -17,7 +17,7 @@ import { useIsAdminView } from '../ui/AdminOnlyTag'
 import { agentProfit, agentRebate, bookingRebate, finalSell, isPrepaidTerms, loadPartyNames, oceanOf, payableToLine, rebateHead, rebateLabel, type RebateDir } from '../../lib/agentRates'
 import { profitTone } from '../../lib/profitTone'
 import { fig, freightProfit, LockAsk, RateBoxes, RateFoot, unitOf, type RateBoxKey } from '../rates/RateBoxes'
-import { loadRateParts, NO_PARTS, saveRateParts, type RateParts } from '../../lib/rateParts'
+import { loadRateParts, NO_PARTS, saveRateParts, type RateParts, lockedBy, splitLocked } from '../../lib/rateParts'
 
 /**
  * The Rates card (R2, spec section 10; January changes 1 to 3, 6 and 20 of 2 Jan 2027). Admins only: ff_agent_rates is returned to nobody else, and this renders
@@ -28,7 +28,7 @@ import { loadRateParts, NO_PARTS, saveRateParts, type RateParts } from '../../li
  * The rebate has a direction and a party (SQL 1975); on a Prepaid booking it does not go on the agent's SOA.
  */
 interface Ctx { request_date: string; fx_rate: number | null; fx_date: string | null; fx_exact: boolean | null; types: { type: string; qty: number }[]; version: string | null; types_from?: 'containers' | 'booked_count' }
-interface Row { type: string; qty: number; currency: 'USD' | 'INR'; ocean: number | null; /** ocean freight + incentive */ sell: number | null; buy: number | null; /** saved already: nobody changes it */ locked: boolean; buyBy: string | null; /** buy + rebate */ paid: number | null; rebate: number | null; incentive: number | null; savedQty: number | null; checkSplit: boolean }
+interface Row { /** the Tax Invoice issued with this final sell (SQL 4099) */ sellLock: string | null; type: string; qty: number; currency: 'USD' | 'INR'; ocean: number | null; /** ocean freight + incentive */ sell: number | null; buy: number | null; /** saved already: nobody changes it */ locked: boolean; buyBy: string | null; /** buy + rebate */ paid: number | null; rebate: number | null; incentive: number | null; savedQty: number | null; checkSplit: boolean }
 interface DbRow { container_type: string; currency: 'USD' | 'INR'; sell_rate: number; buy_rate: number; rebate_rate: number; saved_qty: number; check_split: boolean; rebate_direction: string | null; rebate_party_id: string | null; incentive_rate: number; buy_by_name: string | null }
 const blank0 = (v: number | null | undefined) => (v === null || v === undefined || Number(v) === 0 ? null : Number(v))
 interface Audit { id: string; container_type: string | null; field: string; old_value: string | null; new_value: string | null; changed_at: string }
@@ -91,7 +91,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
     const types = [...new Set([...qty.keys(), ...dbRows.map((d) => d.container_type)])].sort()
     const built: Row[] = types.map((t) => {
       const d = byType.get(t)
-      return { type: t, qty: qty.get(t) ?? 0, currency: d?.currency ?? 'USD', ocean: oceanOf(Number(d?.sell_rate ?? 0), Number(d?.incentive_rate ?? 0)), sell: blank0(d?.sell_rate), buy: blank0(d?.buy_rate), locked: Number(d?.buy_rate ?? 0) > 0, buyBy: d?.buy_by_name?.trim().split(/\s+/)[0] ?? null, paid: payableToLine(d?.buy_rate, d?.rebate_rate), rebate: blank0(d?.rebate_rate), incentive: blank0(d?.incentive_rate), savedQty: d ? d.saved_qty : null, checkSplit: !!d?.check_split }
+      return { sellLock: lockedBy(more.locks, d?.currency ?? 'USD', Number(d?.sell_rate ?? 0)), type: t, qty: qty.get(t) ?? 0, currency: d?.currency ?? 'USD', ocean: oceanOf(Number(d?.sell_rate ?? 0), Number(d?.incentive_rate ?? 0)), sell: blank0(d?.sell_rate), buy: blank0(d?.buy_rate), locked: Number(d?.buy_rate ?? 0) > 0, buyBy: d?.buy_by_name?.trim().split(/\s+/)[0] ?? null, paid: payableToLine(d?.buy_rate, d?.rebate_rate), rebate: blank0(d?.rebate_rate), incentive: blank0(d?.incentive_rate), savedQty: d ? d.saved_qty : null, checkSplit: !!d?.check_split }
     })
     setCtx(cx); setRows(built); setBase(JSON.stringify(built.map(core))); setLoading(false)
     if (agentId) {
@@ -122,7 +122,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
   const rebHead = rebateHead(reb.dir, reb.partyId, rebParty)
   const fx = ctx?.fx_rate ? Number(ctx.fx_rate) : null
   // the final sell and the payable follow what is typed
-  const patch = (type: string, p: Partial<Row>) => setRows(rows.map((x) => { if (x.type !== type) return x; const r = { ...x, ...p }; return { ...r, sell: finalSell(r.ocean, r.incentive), paid: payableToLine(r.buy, r.rebate) } }))
+  const patch = (type: string, p: Partial<Row>) => setRows(rows.map((x) => { if (x.type !== type) return x; const r = { ...x, ...p, ...(x.sellLock && x.sell && 'incentive' in p ? splitLocked(x.sell, p.incentive ?? null) : {}) }; return { ...r, sell: finalSell(r.ocean, r.incentive), paid: payableToLine(r.buy, r.rebate) } }))
 
   const calc = useMemo(() => {
     const per = rows.map((r) => {
@@ -279,9 +279,9 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
         <section key={r.type} aria-label={`Rates for ${r.type}`} className={i ? 'border-t pt-3' : ''} style={i ? { borderColor: 'var(--bk-row)' } : undefined}>
           <div className="mb-2 flex items-center justify-between gap-2">
             <p className="text-[13px] font-semibold">{r.qty} × {r.type}{r.checkSplit && <span className="bk-amber ml-2 text-[12px]" title="This figure came from one total split by container count. Check it, then save.">check split</span>}</p>
-            {r.locked || !mayEdit ? <span className="bk-muted text-[12px]">{r.currency}</span> : <span className="w-24"><Select aria-label={`Currency for ${r.type}`} value={r.currency} onChange={(e) => { setAsking(false); patch(r.type, { currency: e.target.value as 'USD' | 'INR' }) }}><option>USD</option><option>INR</option></Select></span>}
+            {r.locked || r.sellLock || !mayEdit ? <span className="bk-muted text-[12px]">{r.currency}</span> : <span className="w-24"><Select aria-label={`Currency for ${r.type}`} value={r.currency} onChange={(e) => { setAsking(false); patch(r.type, { currency: e.target.value as 'USD' | 'INR' }) }}><option>USD</option><option>INR</option></Select></span>}
           </div>
-          <RateBoxes type={r.type} qty={r.qty} currency={r.currency} f={r} buyLocked={r.locked} buyBy={r.buyBy} mayEdit={mayEdit && !busy} incentivePaid={!!parts.paid}
+          <RateBoxes type={r.type} qty={r.qty} currency={r.currency} f={r} buyLocked={r.locked} buyBy={r.buyBy} sellLock={r.sellLock} mayEdit={mayEdit && !busy} incentivePaid={!!parts.paid}
             rebateHint={rebHead !== 'Rebate' ? rebHead : prepaid ? 'Agent’s credit. Prepaid: not on the agent SOA' : undefined}
             ancillary={i === 0 && parts.on ? { value: anc, cur: parts.ancillaryCur } : undefined} onType={(k, v) => type(r.type, k, v)} />
         </section>

@@ -6,7 +6,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { useDataStore } from '../../store/useDataStore'
 import { loadCostLines, loadPerBox, type KlCostLine } from '../../pages/kinetic/klBookings'
 import { loadBookingSlots, matchSlotRate, saveBookingSlots, type KlSlotRate } from '../../pages/kinetic/klSlot'
-import { loadRateParts, NO_PARTS, saveRateParts, type RateParts } from '../../lib/rateParts'
+import { loadRateParts, NO_PARTS, saveRateParts, type RateParts, lockedBy, splitLocked } from '../../lib/rateParts'
 import { finalSell } from '../../lib/rebate'
 import { LockAsk, RateBoxes, RateFoot, unitOf, type RateBoxKey } from '../rates/RateBoxes'
 import { oceanItem } from '../invoicing/useFreightOnInvoice'
@@ -70,6 +70,8 @@ export function KlNvRatesCard({ booking, locked, onMore }: { booking: Booking; l
 
   if (!seesProfit || !id) return null
   if (!cost || !f) return <BkCard title="Rates card" tag={<AdminOnlyTag />}><Skel h={80} /></BkCard>
+  // the saved final sell, and the Tax Invoice that locks it (SQL 4099)
+  const was = JSON.parse(base.current || '[null,null,null,"USD"]') as [number | null, number | null, number | null, string], savedSell = finalSell(was[0], was[1]), sellLock = lockedBy(parts.locks, was[3], savedSell)
   const mayEdit = !locked, real = realMargin(cost, usdEq, boxes), ocean = cost.find((l) => l.type === 'sell' && isOceanLine(l.name))
   const sell = cost.filter((l) => l.type === 'sell'), slot = cost.filter((l) => l.type === 'buy' && isSlotLine(l.name)), other = cost.filter((l) => l.type === 'buy' && !isSlotLine(l.name))
   // the incentive goes back to the customer, so it is never in the margin
@@ -78,7 +80,7 @@ export function KlNvRatesCard({ booking, locked, onMore }: { booking: Booking; l
   const touch = () => { setAsking(false); setMsg(null) }
   const setLine = (k: string, p: Partial<Line>) => { touch(); setLines((ls) => ls.map((l) => (l.key === k ? { ...l, ...p } : l))) }
   const setBuy = (i: number, p: Partial<Slot>) => { touch(); setBuys((bs) => bs.map((r, j) => (j === i ? { ...r, ...p } : r))) }
-  const type = (i: number, k: RateBoxKey, v: number | null) => { if (k === 'buy') setBuy(i, { rate: v ?? 0, rateId: null }); else { touch(); setF({ ...f, [k === 'ancillary' ? 'anc' : k]: v }) } }
+  const type = (i: number, k: RateBoxKey, v: number | null) => { if (k === 'buy') setBuy(i, { rate: v ?? 0, rateId: null }); else { touch(); setF(k === 'incentive' && sellLock && savedSell ? { ...f, ...splitLocked(savedSell, v) } : { ...f, [k === 'ancillary' ? 'anc' : k]: v }) } }
 
   const changed = lines.filter((l) => l.was && l.amount !== null && (l.was.amount !== l.amount || l.was.currency !== l.currency)), added = lines.filter((l) => !l.id && l.itemId && l.amount)
   const half = lines.find((l) => (l.id ? l.amount === null : !!l.itemId !== !!l.amount))
@@ -150,9 +152,9 @@ export function KlNvRatesCard({ booking, locked, onMore }: { booking: Booking; l
             <section key={r.boxType} aria-label={`Rates for ${r.boxType}`} className={i ? 'border-t pt-3' : ''} style={i ? line : undefined}>
               <div className="mb-2 flex items-center justify-between gap-2">
                 <p className="text-[13px] font-semibold">{r.boxes} × {r.boxType}{buys.length > 1 && <span className="bk-muted ml-2 text-[12px] font-normal">ocean freight, incentive and rebate are the same for every type</span>}</p>
-                {i === 0 && mayEdit && !buys.some((x) => x.locked) && <span className="w-24">{curBox('Currency of the rates', f.cur, (cur) => { touch(); setF({ ...f, cur }); setBuys((bs) => bs.map((x) => (x.locked ? x : { ...x, currency: cur }))) })}</span>}
+                {i === 0 && mayEdit && !sellLock && !buys.some((x) => x.locked) && <span className="w-24">{curBox('Currency of the rates', f.cur, (cur) => { touch(); setF({ ...f, cur }); setBuys((bs) => bs.map((x) => (x.locked ? x : { ...x, currency: cur }))) })}</span>}
               </div>
-              <RateBoxes type={r.boxType} qty={r.boxes} currency={f.cur} f={{ ocean: f.ocean, incentive: f.incentive, rebate: f.rebate, buy: r.rate || null }} mixed={r.rate > 0 && r.currency !== f.cur} buyLocked={r.locked} mayEdit={mayEdit && !busy} incentivePaid={!!parts.paid}
+              <RateBoxes type={r.boxType} qty={r.boxes} currency={f.cur} f={{ ocean: f.ocean, incentive: f.incentive, rebate: f.rebate, buy: r.rate || null }} mixed={r.rate > 0 && r.currency !== f.cur} buyLocked={r.locked} sellLock={sellLock} mayEdit={mayEdit && !busy} incentivePaid={!!parts.paid}
                 ancillary={i === 0 && parts.on ? { value: f.anc, cur: parts.ancillaryCur } : undefined} onType={(k, v) => type(i, k, v)} />
               {mayEdit && !r.rate && r.sheet && <p className="bk-muted mt-2 text-[12px]">Slot rate sheet: {cash(r.sheet.rate, r.sheet.currency)}{r.sheet.slotPartner && `, ${r.sheet.slotPartner}`} <button type="button" className="bk-link font-semibold" onClick={() => setBuy(i, { rate: r.sheet!.rate, currency: r.sheet!.currency, slotPartner: r.sheet!.slotPartner, rateId: r.sheet!.id })}>Use it</button></p>}
               {r.rate > 0 && r.currency !== f.cur && <p className="bk-amber mt-2 text-[12px]">The buy is in {r.currency}, the sell in {f.cur}. Profit per container cannot be shown; see the margin below.</p>}

@@ -2,7 +2,15 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) Clearer borders, solid sticky headers, no step numbers in Rates (`kr/184`)
+## (waiting for approval) Ocean freight on an invoice is always the final sell, and that sell is locked (`kr/181`)
+RKS and Kinetic, freight and NVOCC. Fedrex unchanged.
+- **Tax Invoice:** it is made only while its ocean freight is the booking's final sell. The proforma was held to it already.
+- **Lock:** once the Tax Invoice is issued, nobody can change that final sell, Admins included. The Rates card shows the lock and the Tax Invoice number. It opens again only when that Tax Invoice is credited in full.
+- **Before the Tax Invoice:** when an Admin changes the sell, a waiting or approved proforma comes back to be saved and sent again.
+- Splitting the same final sell between ocean freight and incentive stays possible. A missing sell can still be entered, and one that differs from its issued invoice can still be put right.
+**Live steps:** run 4099_ocean_freight_is_the_sell.sql, then merge. **Roll back:** revert the merge, then 4099_undo.sql.
+
+## 2 Jan 2027: Clearer borders, solid sticky headers, no step numbers in Rates (`kr/184`)
 RKS and Kinetic, light and dark. Fedrex unchanged.
 - **Borders:** every box to type in, card, button and table line has a clearer edge, in pop-up panels too. The Rates panel opened from the Bookings list had lost its tint and the edges of Final sell, Buy and Payable to line.
 - **Sticky headers:** table headers and the top bar are solid; rows no longer show through while scrolling.
