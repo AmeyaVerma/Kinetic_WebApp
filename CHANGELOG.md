@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Agents: confirmation time, rate history, ongoing rates and rebate credit
+
+Built in Kin/Rks Dev (`kr/163`). RKS and Kinetic. Change 24 of the January 2027 document. Goes live after `kr/162`.
+
+- **163** For Admins, Agents opens with every agent of a period: bookings, TEUs, the days from sending the booking to the line's confirmation, lines, average buy per TEU and rebate credit, and the ongoing rates of open bookings. An agent opens its ongoing rates, its whole rate history and its bookings, with buttons to its details and its SOA. Bookings whose dates cannot be right are named and left out of the average. The list of agents stays behind "All agents"; staff see what they saw.
+
+**Live steps:** SQL 4088, then the website.
+
+**Roll back:** revert the merge commit of `kr/163`, then `4088_undo.sql`.
+
 ## (waiting for approval) Lost enquiries, and staff record every enquiry with its result
 
 Built in Kin/Rks Dev (`kr/162`). RKS and Kinetic, freight forwarding and NVOCC. Change 35 of the January 2027 document. Goes live after `kr/161`.
