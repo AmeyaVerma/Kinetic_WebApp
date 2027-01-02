@@ -2,6 +2,12 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) ODeX HBL Excel: every detail from the HBL
+Built in Kin/Rks Dev (`kr/179`). RKS and Kinetic, import freight.
+- **179** IEC, GST, PAN and mail of the consignee and the PAN of the notify party are taken from the HBL wherever it prints them. ODeX's template is unchanged. What the HBL does not print stays empty and is named.
+**Live steps:** the website only.
+**Roll back:** revert the merge.
+
 ## 2 Jan 2027: A freight certificate is never given out unsigned
 Built in Kin/Rks Dev (`kr/177`). January changes 43 and 44, RKS and Kinetic, freight and NVOCC. Goes live after `kr/176`.
 - **177** When our sign and stamp do not go on, the certificate keeps its number but cannot be opened, downloaded or shown in the customer's portal until they are on. "Sign again" stands beside it. Certificates issued before this goes live stay as they are. The layout is unchanged.
