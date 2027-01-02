@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { QuickMissing } from '../quick/QuickParts'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useTabStep } from '../../lib/historyStep'
 import { useDataStore } from '../../store/useDataStore'
@@ -237,6 +238,7 @@ function BookingBody({ shipment: f }: { shipment: FfShipment }) {
     <>
       {passOn && f.dbId && <PassedHere ffId={f.dbId} />}
       <div className="mt-2"><PreviousUse shipment={f} /></div>
+      {f.dbId && <QuickMissing id={f.dbId} seen={f} />}
       {access.loaded && !canEditBooking && !(rks && slim) && <p className="bk-note mt-2" data-testid="view-only">View only: an Admin has given you View but not Edit on Bookings. Changes you try are refused.</p>}
       {(f.masterRepick?.length ?? 0) > 0 && (
         <p className="bk-note bk-note-warn mt-2" data-testid="master-repick">An Admin declined a new master entry this booking used. Pick again: <span className="font-semibold">{f.masterRepick!.join(', ')}</span>.</p>

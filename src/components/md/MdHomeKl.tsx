@@ -20,6 +20,7 @@ import { Pill } from '../ops/UrgentList'
 import { useCompanyReport } from '../ops/useCompanyReport'
 import { useMis } from '../ops/useMis'
 import { InHero } from '../ui/heroSlot'
+import { QuickHeroCard } from '../quick/QuickParts'
 import { HeroFigures } from '../ui/rksCards'
 import { AskRow, Counted, Few, greeting, readAsks, readOwed, todayLong, useRead } from './MdHome'
 import { CountRows, MdAgentsCard, MdFreightCard, MdNvoccCard, type GoRow } from './MdGoingOn'
@@ -45,7 +46,7 @@ function Page({ report, mis, failed }: { report?: Report; mis?: ReturnType<typeo
   return (
     <OpsPage title={`${greeting()}, ${mdName(user?.name)}`} sub={todayLong()}>
       <InHero>
-        <HeroFigures testId="md-figures" items={[
+        <HeroFigures testId="md-figures" last={<QuickHeroCard />} items={[
           { label: 'Sales this month', value: m ? inrShort(m.sales) : failed ? '—' : undefined, note: m ? `${plural(m.salesN - m.creditN, 'invoice')}${m.creditN ? ` less ${plural(m.creditN, 'credit note')}` : ''}, without GST` : undefined, to: '/company?tab=mis' },
           { label: 'Profit this month', value: profit ? (profit.n ? inrShort(profit.inr) : profit.of ? 'Rates missing' : '—') : failed ? '—' : undefined, note: profit ? (!profit.of ? 'no booking closed this month' : profit.n === profit.of ? `on ${plural(profit.of, 'booking')} closed this month` : `on ${profit.n} of ${plural(profit.of, 'booking')} closed this month, rates of the others missing`) : undefined, to: `/company?tab=profit&m=${ym}` },
           { label: 'TEU booked', value: m ? m.teu : failed ? '—' : undefined, note: m ? plural(m.booked.length, 'new booking') : undefined, to: '/company?tab=mis' },

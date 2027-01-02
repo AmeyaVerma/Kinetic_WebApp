@@ -1,4 +1,5 @@
 import { useDepositsPart } from '../deposits/DepositsHome'
+import { QuickButton } from '../quick/QuickParts'
 import { DocDropCard } from './DocDropCard'
 import { withWish } from '../../lib/season'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -145,6 +146,7 @@ function KlCardHome() {
   const first = firstName(user?.name)
   const actions = (nv.canNew || ff.ffNew) ? (
     <div className="flex flex-wrap gap-2">
+      <QuickButton />
       {nv.canNew && <button type="button" className="ops-btn ops-btn-primary" onClick={() => nav('/nvocc?new=1')}>New NVOCC booking</button>}
       {ff.ffNew && <button type="button" className={`ops-btn ${nv.canNew ? '' : 'ops-btn-primary'}`} onClick={() => nav('/freight?new=1')}>New freight booking</button>}
     </div>

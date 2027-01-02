@@ -12,9 +12,10 @@ import { useKycRequestsWaiting } from '../../lib/kycBlock'
 import { approvalList, canPreApprove, requestTotal, type ApprovalRequest } from '../../lib/invoiceApprovals'
 import { invoiceChanges, type InvoiceSnap } from '../../lib/invoiceChanges'
 import { outstandingByCustomer, type Outstanding, type OwedRow } from '../../lib/outstandingByCustomer'
-import { boxesOf, inrShort, sumInr } from '../../lib/companyReport'
+import { boxesOf } from '../../lib/companyReport'
 import { mdName, mixOfShip, owedBesides, owedText, ratesMissing, soaByAgent, soaDo, type SoaAgent, type SoaLine } from '../../lib/mdHome'
 import { InHero } from '../ui/heroSlot'
+import { QuickHeroCard } from '../quick/QuickParts'
 import { ActionList, HeroFigures, MoreRows, SplitBar } from '../ui/rksCards'
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../finance/FreightNotRaised'
@@ -81,7 +82,6 @@ export function MdHome({ err, ready, live, all, free, owed, collected }: { err: 
   const arriving = live?.filter((b) => arrivingNextDays(b, today)).sort((a, b) => (isoDay(a.eta) ?? '').localeCompare(isoDay(b.eta) ?? ''))
   const ongoing = report?.ships.filter((s) => s.stage === 'ongoing')
   const oldest = asks?.length ? asks.map((r) => r.sent_at).sort()[0] : null
-  const debit = soa?.filter((a) => a.months.some((m) => soaDo(m) === 'debit')).length ?? 0
 
   const here = free?.filter((r) => !r.returned && r.discharged)
   const parts = here && [
@@ -96,12 +96,10 @@ export function MdHome({ err, ready, live, all, free, owed, collected }: { err: 
     <OpsPage title={`${greeting()}, ${mdName(user?.name)}`} sub={todayLong()}>
       {err && <p className="ops-err">{err}</p>}
       <InHero>
-        <HeroFigures testId="md-figures" items={[
+        <HeroFigures testId="md-figures" last={<QuickHeroCard />} items={[
           { label: phone ? 'Waiting for you' : 'Proformas waiting for you', value: asks?.length, note: oldest ? `oldest ${since(oldest)}` : asks ? 'nothing waits' : undefined, to: '/invoice-approvals' },
           { label: phone ? 'Ongoing' : 'Ongoing, sailed', value: ongoing?.length, note: ongoing ? `${plural(boxesOf(ongoing), 'container')} on the way` : undefined, to: '/company?tab=ships&stage=ongoing' },
           ...(month === null ? [] : [{ label: 'Bookings this month', value: month?.n, note: month ? `${month.teu} TEU` : undefined, to: '/company?tab=month' }]),
-          phone ? { label: 'To receive', value: report ? inrShort(sumInr(report.receivable)) : undefined, note: report ? plural(report.receivable.length, 'invoice') : undefined, to: '/company?tab=money' }
-            : { label: 'Agents to settle', value: soa?.length, note: soa ? (debit ? `${plural(debit, 'debit note')} to raise` : 'no debit note to raise') : undefined, to: '/soa' },
         ]} />
       </InHero>
       <DocDropCard />

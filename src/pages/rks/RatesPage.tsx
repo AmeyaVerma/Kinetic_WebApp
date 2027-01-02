@@ -7,7 +7,7 @@ import { isKineticCompany, isRksCompany } from '../../lib/company'
 import { dayWord, tight } from '../../lib/companyFigures'
 import { useShowAll } from '../../lib/exportAll'
 import { profitTone } from '../../lib/profitTone'
-import { boxesOf, busiestPol, dayOf, found, laneOf, lineName, lineOf, missingOf, optionsOf, portWord, quoteOf, quoteText, sizeShown, teuRates, trendOf, type Pick3, type RateRow, type RatesBoard } from '../../lib/ratesBoard'
+import { boxesOf, busiestPol, dayOf, found, laneOf, lineName, lineOf, missingOf, optionsOf, portWord, quoteOf, quoteText, quickTo, sizeShown, teuRates, trendOf, type Pick3, type RateRow, type RatesBoard } from '../../lib/ratesBoard'
 import { FigCard } from '../../components/figures/FigCard'
 import { FigTable, FileButtons } from '../../components/figures/FigTable'
 import { BuyTrend } from '../../components/rates/BuyTrend'
@@ -180,7 +180,7 @@ function Helper({ d, pick, set, read }: { d: RatesBoard; pick: Pick3; set: SetPi
       <FigTable title="Line by line" testId="quote-lines" total={false} period={[words, `Target margin USD ${margin ?? 0} per TEU`, 'USD per TEU, for Admins only']} rows={q.lines} id={(l) => l.line} empty="No booking on this lane has a buy yet." note={`${words}. USD per TEU.${rupees(q.lines.map((l) => l.row), d.usd)}`} cols={[
         { head: 'Line', v: (l) => l.line, strong: true }, { head: 'Latest buy', num: true, v: (l) => l.buy, fmt: num }, { head: 'From booking', v: (l) => l.row.ref, show: (l) => <Link className="oex-link" to={bkTo(l.row)}>{l.row.ref}</Link> }, { head: 'ETD', v: (l) => dayOf(l.row), file: (l) => (l.row.etd ? dayWord(l.row.etd) : ''), show: (l) => (l.row.etd ? dayWord(l.row.etd) : 'Not set') },
         { head: 'Ocean freight at target', num: true, v: (l) => l.ocean, fmt: num }, { head: Number(inc) > 0 ? `Final sell, incentive ${num(Number(inc))}` : 'Final sell', num: true, strong: true, v: (l) => l.sell, fmt: num },
-        { head: 'Quote', v: () => '', show: (l) => <button type="button" className="ops-btn" disabled={l.sell === null} onClick={() => void copy(l)}><Copy size={14} aria-hidden="true" /> Copy quote</button> }]}
+        { head: 'Quote', v: () => '', show: (l) => <span className="inline-flex flex-wrap justify-end gap-2"><button type="button" className="ops-btn" disabled={l.sell === null} onClick={() => void copy(l)}><Copy size={14} aria-hidden="true" /> Copy quote</button>{l.sell !== null && <Link className="ops-btn ops-btn-primary no-underline" to={quickTo(d.rows, pick, l)} data-testid="quote-book">Make quick booking</Link>}</span> }]}
         foot="Ocean freight at target = buy + target margin. Final sell = ocean freight + incentive. A copied quote holds the final sell only." />
       {pick.cust && <p className="text-[13px] text-text-muted"><Link className="oex-link" to={`/rates?pol=${pick.pol}&pod=${pick.pod}&customer=${encodeURIComponent(pick.cust)}`}>Every rate we did for {nameOf(d.rows, pick, 'cust')} on this lane ›</Link></p>}
     </>}

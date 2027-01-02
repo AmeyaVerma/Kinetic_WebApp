@@ -105,3 +105,15 @@ export function quoteOf(rows: RateRow[], p: Pick3, margin: number | null, inc: n
 }
 /** The text to send to a customer: the final sell only, never the buy, the margin or the incentive. */
 export const quoteText = (pol: string, pod: string, l: { line: string; sell: number }) => `Ocean freight ${pol} to ${pod}: USD ${l.sell.toLocaleString('en-US')} per TEU, ${l.line}.`
+
+/** Quick booking filled with a quote: the ports, the customer, the ocean freight and the incentive per TEU, and the line it is for. A POD that is a final place on that booking takes its port with it. */
+export function quickTo(rows: RateRow[], p: Pick3, l: LineQuote): string {
+  const q = new URLSearchParams(), r = l.row, cust = p.cust ? rows.find((x) => custKey(x) === p.cust) : undefined
+  q.set('pol', r.pol); q.set('pod', r.pod)
+  if (r.fpod && tight(r.fpod) !== tight(r.pod) && tight(r.fpod) === p.pod) q.set('fpod', r.fpod)
+  if (cust?.cid) q.set('customer', cust.cid)
+  if (l.ocean !== null) q.set('ocean', String(l.ocean))
+  if (l.sell !== null && l.ocean !== null && l.sell > l.ocean) q.set('incentive', String(Math.round((l.sell - l.ocean) * 100) / 100))
+  if (r.nv) q.set('nv', '1'); else if (r.line) q.set('line', r.line)
+  return `/quick-booking?${q}`
+}
