@@ -28,7 +28,7 @@ export function SpanPicker({ span, onPick, only }: { span: Span; onPick: (k: Spa
   const pick = (k: SpanKey) => { if (k === 'range') { setA(span.from); setB(span.to); setTyping(true); return } setTyping(false); onPick(k) }
   const set = (x: string, y: string) => { setA(x); setB(y); if (x && y && x <= y) onPick('range', x, y) }
   const box = typing || span.key === 'range'
-  return <div className="space-y-2.5">
+  return <div className="space-y-2.5" data-export-note={spanLine(span)}>
     <div role="group" aria-label="Period" className="oex-tabs cf-span">{SPANS.filter((s) => !only || only.includes(s.key)).map((s) => <button key={s.key} type="button" className="oex-tab" aria-pressed={s.key === on} onClick={() => pick(s.key)}>{s.label}</button>)}</div>
     {box && <div className="cf-range" data-testid="span-range"><label className="inline-flex items-center gap-2">From <DateBox aria-label="From" className="oex-box" value={a} onChange={(e) => set(e.target.value, b)} /></label>
       <label className="inline-flex items-center gap-2">to <DateBox aria-label="To" className="oex-box" value={b} onChange={(e) => set(a, e.target.value)} /></label>{bad && <span role="alert" className="oex-err !mt-0">The first day is after the last one.</span>}</div>}

@@ -10,7 +10,7 @@ import { isFx } from '../finance/section/fxFinance'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { withAllRows } from '../../lib/exportAll'
-import { cutPageMoney, joinTables, readPage } from '../../lib/pageSheet'
+import { cutNotes, cutPageMoney, joinTables, pageNotes, readPage } from '../../lib/pageSheet'
 import { exportMoneyDrop } from '../../lib/exportLog'
 import { numberColumns } from '../../lib/sheetNumbers'
 import { downloadPdf, downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
@@ -40,7 +40,9 @@ export function PageExport() {
     const main = document.getElementById('page')
     if (!main) return
     const read = withAllRows(() => readPage(main))
-    const title = ((row?.closest('.page-header') ?? main).querySelector('h1')?.textContent ?? '').trim()
+    const head = row?.closest('.page-header') ?? main.querySelector('.page-header')
+    const notes = pageNotes(main, head)
+    const title = ((head ?? main).querySelector('h1')?.textContent ?? '').trim()
     const name = !title || /^good (morning|afternoon|evening)/i.test(title) ? 'Home' : title
     setBusy(kind)
     try {
@@ -53,6 +55,7 @@ export function PageExport() {
       const spec = {
         ...j, title: name.slice(0, 31), ...sheetBrand(company, logoUrl), noGroups: true, rowNums: j.repeatHead ? rowNums : undefined,
         heading: [name, `Prepared ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}`],
+        subtitle: cutNotes(notes, { amount: !drop.has(0), profit: !drop.has(1) }),
       }
       const file = `${name.replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase()}-${todayIso()}`
       const why = await (kind === 'xlsx' ? downloadXlsx(spec, file) : downloadPdf(spec, file))

@@ -2,6 +2,12 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Every report as PDF and Excel
+Built in Kin/Rks Dev (`kr/176`). January change 21, every page with the two buttons. Goes live after `kr/175`.
+- **176** The Excel and PDF of every report and summary now say what they show: the period, the tab, and the filters and search in use stand under the title.
+**Live steps:** the website only.
+**Roll back:** revert the merge.
+
 ## (waiting for approval) Back returns to the page you came from
 Built in Kin/Rks Dev (`kr/175`). January change 13, every page and every user. Goes live after `kr/174`.
 - **175** Back goes to the exact page you came from, with its filters, search and position, and the button names that page. From the full booking, the MD view goes back to the short booking page. A link in a table row no longer needs two presses of Back. Lists that forgot their filters keep them.
