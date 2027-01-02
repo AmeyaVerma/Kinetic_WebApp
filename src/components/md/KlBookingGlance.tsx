@@ -20,6 +20,7 @@ import { CompareTwo, InvoicesBoth } from './InvoicesBoth'
 import { Fact, Facts, LocalProfit } from './MdbParts'
 import { useBookingInvoices } from './useBookingInvoices'
 import { MdNote, MdWait } from './MdRow'
+import { TimelineCard } from '../timeline/TimelineCard'
 import { KlNvRatesCard } from '../kinetic/KlNvRatesCard'
 import { QuickMissing } from '../quick/QuickParts'
 import { useDataStore } from '../../store/useDataStore'
@@ -131,6 +132,7 @@ function Glance({ id }: { id: string }) {
         <Card title="Containers">{boxes === undefined ? <MdWait /> : boxes === null ? <MdNote bad>The containers could not be read just now.</MdNote> : !list.length ? <MdNote>{g.qty ? `${plural(g.qty, 'container')} booked, no numbers yet.` : 'No containers yet.'}</MdNote> : <>
           <div className="mdb-boxes">{list.slice(0, 20).map((b) => <div key={b.no}><b className="font-semibold tabular-nums">{b.no}</b>{b.size && ` ${b.size}`}<span>{whereIs(b)}</span></div>)}</div>
           {list.length > 20 && <p className="cf-foot">And {list.length - 20} more, on the full booking.</p>}</>}</Card>
+        <TimelineCard booking={id} again={again} />
       </div>
       <div className="mt-4"><KlReleaseGate key={again} bookingId={id} bookingRef={m.ref} onChanged={changed} /></div>
       {g.passes[0] && <p className="mt-2 text-[12px] text-text-muted">Last pass: {g.passes[0].what} by {g.passes[0].by}, {shortDay(g.passes[0].on, g.today)}</p>}

@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { ArrowUpRight, Check } from 'lucide-react'
 import type { FfShipment } from '../../lib/types'
 import { shortDay, whatIsLeft, type Glance, type May, type Todo } from '../../lib/bookingGlance'
+import { TimelineCard } from '../timeline/TimelineCard'
 import { AgentRatesSection } from '../ff/AgentRatesSection'
 import { useLineTracking } from '../../lib/lineTracking'
 import { fpodDiffersFrom } from '../../lib/fpod'
@@ -41,6 +42,7 @@ export function OverviewGlance({ shipment: f, steps, glance: g, docs, may, go, a
           <button type="button" className="bk-btn bk-btn-sm shrink-0" onClick={onMakeCert}>Make freight certificate</button>
         </div>
       )}
+      {admin && f.dbId && <TimelineCard ff={f.dbId} />}
       {zoho.show && f.dbId && (
         <Link to={`/finance/booking/${f.dbId}`} className="inline-flex min-h-10 items-center gap-1.5 text-[13px] font-semibold text-link hover:underline" data-testid="booking-zoho-in-finance">Zoho sales and purchases for this booking <ArrowUpRight size={14} aria-hidden="true" /></Link>
       )}
