@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type RefObject } from 'react'
 
 /**
  * How high the document beside the list can be so that its bottom edge, where Approve and Reject stand, is on the screen: the window less what is above it. With almost nothing left (many cards
@@ -35,3 +35,21 @@ export function useRoom(longList = false, least = 380) {
   }, [el, longList, least])
   return setEl
 }
+
+/**
+ * On the panel with the class rv-flow: writes its height as --h, so that one longer than the window stays with its lower edge on the screen beside a longer list (flow.css), and brings the
+ * page back to the top of it when another document is opened in it.
+ */
+export function useFlow(panel: RefObject<HTMLElement | null>, id: string | undefined, on: boolean) {
+  useEffect(() => {
+    const el = panel.current
+    if (!el || !on) return
+    const seen = new ResizeObserver(() => el.style.setProperty('--h', `${el.offsetHeight}px`))
+    seen.observe(el)
+    if (el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' })
+    return () => { seen.disconnect(); el.style.removeProperty('--h') }
+  }, [panel, id, on])
+}
+
+/** A laptop with a low screen: what stands over the document starts as one line each, so the document itself is seen first. */
+export const lowScreen = () => window.innerWidth >= 1024 && window.innerHeight <= 860

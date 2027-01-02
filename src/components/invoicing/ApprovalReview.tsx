@@ -1,7 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '../ui/Button'
 import { PdfPages } from '../ui/PdfPages'
+import { DecideFacts } from '../md/DecideFacts'
+import { useIsAdminView } from '../ui/AdminOnlyTag'
+import type { Outstanding } from '../../lib/outstandingByCustomer'
 import { PurchaseCompare } from './PurchaseCompare'
 import { ApprovalFaults } from './InvoiceFaults'
 import { WhatChanged } from './WhatChanged'
@@ -17,8 +20,8 @@ import { commentOn, decide, decisionLine, preApprove, requestTotal, shortName, s
  * One invoice to approve (Siddharth, 22 Dec: "he should get a request which should open the invoice pdf when he clicks, then presses on
  * approve/reject and has the option to put a comment too"). The PDF fills the screen; Approve, Reject and the comment stay at the bottom.
  */
-export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide, facts }: { r: ApprovalRequest; /** the MD view: what to know before deciding (components/md/DecideFacts) */ facts?: ReactNode; onClose: () => void; onDone: (line: string, /** what its row in the list then plays */ play?: ApprovalPlay, /** shows the stamped sheet: once the row has played, so the one does not cover the other */ sheet?: () => void, /** more can be decided on it: it stays open */ stay?: boolean) => void; /** fills the phone screen */ full: boolean; /** side by side: the page has folded its list away, so this says whose invoice it is */ wide?: boolean; onWide?: (on: boolean) => void }) {
-  const nav = useNavigate()
+export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide, out }: { r: ApprovalRequest; /** the MD view: what the customers owe, for DecideFacts */ out?: Outstanding | null; onClose: () => void; onDone: (line: string, /** what its row in the list then plays */ play?: ApprovalPlay, /** shows the stamped sheet: once the row has played, so the one does not cover the other */ sheet?: () => void, /** more can be decided on it: it stays open */ stay?: boolean) => void; /** fills the phone screen */ full: boolean; /** side by side: the page has folded its list away, so this says whose invoice it is */ wide?: boolean; onWide?: (on: boolean) => void }) {
+  const nav = useNavigate(), admin = useIsAdminView()
   const [blob, setBlob] = useState<Blob | null>(null)
   const [name, setName] = useState('invoice')
   const [err, setErr] = useState('')
@@ -27,6 +30,8 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
   const [busy, setBusy] = useState<'yes' | 'no' | 'back' | 'say' | 'pre' | null>(null)
   const [again, setAgain] = useState(0)
   const settled = useSettled()
+  // on a laptop they stand in the bar over the invoice; where that bar has tabs, or is narrow, on a line of their own
+  const facts = r.status === 'Waiting' && admin, [tabs, setTabs] = useState(false)
   // what was pressed stays pressed until the list is read again: the decided one is still on screen for a moment
   useEffect(() => { setBusy(null) }, [r])
   // SQL 4044: for whom the decision is given: oneself, or an approver chosen from the list. One's own approval never counts for anybody else.
@@ -120,14 +125,14 @@ export function ApprovalReview({ r, onClose, onDone, full, wide = false, onWide,
         )}
       </>}>
       {r.stand_in_for && r.for_me && <p data-testid="approval-stand-in" className="border-b border-border px-3 py-2 text-fs-table text-text md:px-5">{shortName(r.stand_in_for)} is away, so you also give the final yes.</p>}
-      {r.status === 'Waiting' && facts}
+      {facts && (full || wide || tabs) && <DecideFacts r={r} out={out} />}
       {r.status === 'Waiting' && <WhatChanged approvalId={r.id} on={!!r.resent} />}
       {/* Siddharth, 24 Dec: "let me and seema ma'am and capt sir see the faults when we receive it for approval too" */}
       {/* the maker of a rejected one sees them too, read with his own rights: often that is why it came back, and a comment is not always written */}
       {(r.status === 'Waiting' || (r.sent_by_me && toRedo(r))) && <ApprovalFaults invoiceId={r.invoice_id} stamp={`${r.id}${again}`} />}
-      <PurchaseCompare onSide={onWide} invoiceId={r.invoice_id} phone={full} word={r.doc_kind === 'Proforma' ? 'Proforma' : 'Sales invoice'} sales={(lead) => pdfErr
+      <PurchaseCompare onTabs={setTabs} onSide={onWide} invoiceId={r.invoice_id} phone={full} word={r.doc_kind === 'Proforma' ? 'Proforma' : 'Sales invoice'} sales={(lead) => pdfErr
         ? <>{lead && <div className="flex min-h-11 items-center border-b border-border px-2">{lead}</div>}<div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"><p className="text-fs-body text-text">{pdfErr}</p><Button variant="secondary" onClick={() => setAgain((n) => n + 1)}>Try again</Button></div></>
-        : <PdfPages blob={blob} name={name} className="flex-1" lead={lead} />} />
+        : <PdfPages blob={blob} name={name} className="flex-1" lead={lead ?? (facts && !full && !wide && !tabs ? <DecideFacts inBar r={r} out={out} /> : undefined)} />} />
     </ReviewFrame>
   )
 }

@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { isKineticCompany } from '../../lib/company'
 import { CHECK_FAILED } from '../../lib/invoiceReason'
 import { CheckFold } from '../approvals/ReviewFrame'
+import { lowScreen } from '../approvals/useRoom'
 
 /**
  * The proforma against its booking (Siddharth, 24 Dec, SQL 3060): customer, GSTIN, containers, sell rate, exchange rate, GST, BL number and line charges not billed on. The sender sees it before
@@ -37,13 +38,13 @@ export function ApprovalFaults({ invoiceId, stamp }: { invoiceId: string; stamp:
   useEffect(() => {
     let live = true
     setC(null)
-    void checkInvoice(invoiceId).then((x) => { if (live) { setC(x); setOpen(!!x?.faults.length) } })
+    void checkInvoice(invoiceId).then((x) => { if (live) { setC(x); setOpen(!!x?.faults.length && !lowScreen()) } })
     return () => { live = false }
   }, [invoiceId, stamp])
   if (!c) return null
   const n = c.faults.length
   return (
-    <CheckFold label="Check against the booking" testId="approval-faults" n={n} open={open} onOpen={setOpen} bad={`${n} thing${n === 1 ? '' : 's'} to check against the booking`} good="Matches the booking">
+    <CheckFold label="Check against the booking" testId="approval-faults" n={n} open={open} onOpen={setOpen} bad={`${n} thing${n === 1 ? '' : 's'} to check against the booking${open ? '' : `: ${[...new Set(c.faults.map((f) => f.topic))].join(', ')}`}`} good="Matches the booking">
       {n > 0 && <FaultList faults={c.faults} />}<Rest c={c} />
     </CheckFold>
   )

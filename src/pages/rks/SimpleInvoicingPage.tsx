@@ -18,9 +18,8 @@ import { EmptyState } from '../../components/ui/EmptyState'
 import { CreditNotesForDoCard } from '../../components/invoicing/CreditNoteYes'
 import { TdsPendingCard, useTdsPending } from '../../components/finance/TdsPending'
 import { KycRequestsCard } from '../../components/kyc/KycBlock'
-import { DecideFacts } from '../../components/md/DecideFacts'
-import { useCompanyReport } from '../../components/ops/useCompanyReport'
-import { useRoom } from '../../components/approvals/useRoom'
+import { useFlow, useRoom } from '../../components/approvals/useRoom'
+import '../../components/approvals/flow.css'
 import { ApprovalReview } from '../../components/invoicing/ApprovalReview'
 import { InvoicePdfView } from '../../components/invoicing/InvoicePdfView'
 import { useWideReview } from './useWideReview'
@@ -85,8 +84,6 @@ export function SimpleInvoicingPage() {
   const phone = usePhone()
   // the MD view (F160): beside a proforma, what the customer also owes and the booking's freight margin; and KYC requests, which any Admin decides
   const md = useMdView()
-  const report = useCompanyReport(md)
-  const facts = (r: ApprovalRequest) => (md ? <DecideFacts r={r} out={out} report={report} /> : undefined)
 
   // a list that is already on screen stays there when a later read fails (a phone that lost its signal)
   const load = useCallback(async (withRows?: (list: ApprovalRequest[]) => void) => {
@@ -142,6 +139,7 @@ export function SimpleInvoicingPage() {
   const besideAsk = ask ?? (pdf ? null : mine[0] ?? null)
   const { wide, onWide, panel } = useWideReview(besideAsk?.id)
   const room = useRoom(true)
+  useFlow(panel, besideAsk?.id ?? pdf?.inv.id, !phone && !wide && !!(besideAsk || pdf))
   const toggle = (k: string) => setOpenCust((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]))
   return (
     <div className="space-y-4">
@@ -191,15 +189,15 @@ export function SimpleInvoicingPage() {
           </Card>
         </div>
         {!phone && (
-          <div ref={panel} className={`sticky top-4 scroll-mt-2 ${wide ? 'h-[calc(100vh-1.5rem)] min-h-[380px]' : 'h-[var(--room,calc(100vh-11rem))]'}`}>
-            {besideAsk ? <ApprovalReview key={besideAsk.id} r={besideAsk} facts={facts(besideAsk)} wide={wide} onWide={onWide} full={false} onClose={close} onDone={(...a) => void done(besideAsk, ...a)} />
+          <div ref={panel} className={`sticky top-4 scroll-mt-2 ${wide ? 'h-[calc(100vh-1.5rem)] min-h-[380px]' : besideAsk || pdf ? 'rv-flow' : 'h-[var(--room,calc(100vh-11rem))]'}`}>
+            {besideAsk ? <ApprovalReview key={besideAsk.id} r={besideAsk} out={md ? out : undefined} wide={wide} onWide={onWide} full={false} onClose={close} onDone={(...a) => void done(besideAsk, ...a)} />
               : pdf ? <InvoicePdfView key={pdf.inv.id} inv={pdf.inv} customer={pdf.customer} full={false} onClose={close} />
                 : <Card className="flex h-full items-center justify-center"><EmptyState title="Pick an invoice to see its PDF" hint="Open a customer on the left, then an invoice." /></Card>}
           </div>
         )}
       </div>
       {/* drawn on the page itself, not inside a card, so nothing around it can cut it off on a phone */}
-      {covers && createPortal(ask ? <ApprovalReview key={ask.id} r={ask} facts={facts(ask)} full onClose={close} onDone={(...a) => void done(ask, ...a)} />
+      {covers && createPortal(ask ? <ApprovalReview key={ask.id} r={ask} out={md ? out : undefined} full onClose={close} onDone={(...a) => void done(ask, ...a)} />
         : pdf && <InvoicePdfView key={pdf.inv.id} inv={pdf.inv} customer={pdf.customer} full onClose={close} />, document.body)}
     </div>
   )

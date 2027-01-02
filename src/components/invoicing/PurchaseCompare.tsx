@@ -14,7 +14,7 @@ interface Doc { id: string; file_name: string; path: string; vendor: string | nu
 const WORD: Record<PurchaseKind | 'dit', string> = { ...KIND_WORD, dit: 'DIT certificate' }
 
 type Sales = (lead?: ReactNode) => ReactNode
-export function PurchaseCompare({ invoiceId, sales, phone, word = 'Sales invoice', onSide }: { invoiceId: string; /** told when the two stand side by side, so the page can make room */ onSide?: (on: boolean) => void; /** draws the invoice, with these tabs in its bar */ sales: Sales; phone: boolean; word?: string }) {
+export function PurchaseCompare({ invoiceId, sales, phone, word = 'Sales invoice', onSide, onTabs }: { /** told whether there is another document beside the invoice, so its bar has tabs */ onTabs?: (on: boolean) => void; invoiceId: string; /** told when the two stand side by side, so the page can make room */ onSide?: (on: boolean) => void; /** draws the invoice, with these tabs in its bar */ sales: Sales; phone: boolean; word?: string }) {
   const [bought, setDocs] = useState<Doc[]>([])
   const [dits, setDits] = useState<Doc[]>([])
   const docs = [...bought, ...dits]
@@ -26,6 +26,8 @@ export function PurchaseCompare({ invoiceId, sales, phone, word = 'Sales invoice
     void readDitFiles(invoiceId).then((r) => { if (!live) return; if (r.failed) setFailed(true); else setDits(r.files.map((f) => ({ id: f.id, file_name: f.file_name, path: f.path, vendor: null, vendor_invoice_no: null, by: f.uploaded_by_name ?? 'Staff', kind: 'dit' }))) }, () => { if (live) setFailed(true) })
     return () => { live = false }
   }, [invoiceId])
+  const some = docs.length > 0
+  useEffect(() => { onTabs?.(some) }, [some, onTabs])
   const nameOf = (d: Doc, i: number, side: boolean) => `${WORD[d.kind ?? 'other']}${docs.filter((x) => (x.kind ?? 'other') === (d.kind ?? 'other')).length > 1 ? ` ${docs.slice(0, i + 1).filter((x) => (x.kind ?? 'other') === (d.kind ?? 'other')).length}` : ''}${d.vendor && !phone && !side ? ` · ${d.vendor}` : ''}`
   const whoOf = (d: Doc) => [d.vendor, d.file_name, d.vendor_invoice_no && `no. ${d.vendor_invoice_no}`, `uploaded by ${d.by}`].filter(Boolean).join(' · ')
   return <DocCompare of={invoiceId} word={word} main={sales} phone={phone} onSide={onSide} problem={failed ? 'Could not check for a purchase invoice or DIT certificate. Open this again before you approve.' : null}
