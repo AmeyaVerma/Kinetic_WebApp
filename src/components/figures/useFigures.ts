@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore } from '../../store/useAuthStore'
 import { todayIso } from '../ops/format'
-import { figuresIn, firstDay, readFrom, SPANS, spanOf, type CompanyFigures, type Figures, type Range, type Span, type SpanKey } from '../../lib/companyFigures'
+import { linkNames, figuresIn, firstDay, readFrom, SPANS, spanOf, type CompanyFigures, type Figures, type Range, type Span, type SpanKey } from '../../lib/companyFigures'
 
 /** The chosen period stands in the address (period, pfrom, pto), so Back, a reload and a shared link show the same figures. */
 export function useSpan(): { span: Span; set: (key: SpanKey, from?: string, to?: string) => void; query: (more?: Record<string, string | null>) => string } {
@@ -31,7 +31,7 @@ export function useCompanyFigures(span: Span): { d: CompanyFigures | null | unde
   const [got, setGot] = useState<{ key: string; d: CompanyFigures | null } | null>(null), [n, setN] = useState(0)
   useEffect(() => {
     let live = true
-    void Promise.resolve(supabase.rpc('company_figures', { p_from: from })).then(({ data, error }) => { const d = error ? null : (data as CompanyFigures); if (d) { kept.clear(); kept.set(key, d) } if (live) setGot((was) => ({ key, d: d ?? (was?.key === key ? was.d : null) })) }, () => { if (live) setGot((was) => (was?.key === key ? was : { key, d: null })) })
+    void Promise.resolve(supabase.rpc('company_figures', { p_from: from })).then(({ data, error }) => { const r = error ? null : (data as CompanyFigures), d = r && { ...r, bookings: linkNames(r.bookings) }; if (d) { kept.clear(); kept.set(key, d) } if (live) setGot((was) => ({ key, d: d ?? (was?.key === key ? was.d : null) })) }, () => { if (live) setGot((was) => (was?.key === key ? was : { key, d: null })) })
     return () => { live = false }
   }, [key, n]) // eslint-disable-line react-hooks/exhaustive-deps
   const d = got?.key === key ? got.d : kept.get(key)

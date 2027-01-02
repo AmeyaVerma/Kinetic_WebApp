@@ -36,17 +36,17 @@ export function ProfitPage() {
 function Page() {
   const [sp] = useSearchParams(), { span, set, query } = useSpan(), { d, at, again } = useCompanyFigures(span)
   const view = (sp.get('view') && sp.get('view')! in TITLE ? sp.get('view') : 'main') as View, by = BYS.find((x) => x === sp.get('by')), key = sp.get('key')
-  const f = d ? at(span) : null, asOn = view === 'open'
-  const picked = f && by && key !== null ? (asOn ? openOf(d!).rows : f.closed).filter((b) => keyBy(b, by) === key) : null
+  const f = d ? at(span) : null, asOn = view === 'open', booked = view === 'bookings' || view === 'teus'
+  const picked = f && by && key !== null ? (asOn ? openOf(d!).rows : booked ? f.booked : f.closed).filter((b) => keyBy(b, by) === key) : null
   const who = picked && by ? (picked[0] ? nameBy(picked[0], by) || BY[by].none : 'No booking') : ''
   const link = (v: View | null, more: Record<string, string | null> = {}) => `/profit${query({ view: v === 'main' ? null : v, ...more })}`
   const period = [asOn && d ? `As on ${dayWord(d.today)}` : spanLine(span)]
-  return <OpsPage title={who ? `${who}${asOn ? ', open bookings' : ''}` : TITLE[view]} sub={d ? `${period[0]}${asOn ? ' · kept apart from closed profit' : ''}` : spanLine(span)}>
+  return <OpsPage title={who ? `${who}${asOn ? ', open bookings' : booked ? ', bookings' : ''}` : TITLE[view]} sub={d ? `${period[0]}${asOn ? ' · kept apart from closed profit' : ''}` : spanLine(span)}>
     <InHero><div className="flex flex-wrap items-center gap-3">{(view !== 'main' || who) && <Back to={who ? link(view) : '/profit'} />}{!asOn && <SpanPicker span={span} onPick={set} />}</div></InHero>
     {d === null ? <p className="ops-err" role="alert">The figures could not be read just now. Reload to try again.</p>
       : !d || !f ? <Card><div className="space-y-3 p-5" aria-busy="true">{[0, 1, 2, 3].map((i) => <span key={i} className="shimmer block h-10 rounded-chip" />)}</div></Card>
         : <div className="space-y-4" data-testid={`profit-view-${view}`}>
-          {picked ? (asOn ? <OpenBookings rows={picked} period={[who, ...period]} /> : <Closed3 rows={picked} period={[who, ...period]} />)
+          {picked ? (asOn ? <OpenBookings rows={picked} period={[who, ...period]} /> : booked ? <Booked rows={picked} period={[who, ...period]} /> : <Closed3 rows={picked} period={[who, ...period]} />)
             : <Body v={view} d={d} f={f} span={span} period={period} link={link} again={again} />}
         </div>}
   </OpsPage>
@@ -66,7 +66,7 @@ function Body(p: BodyProps) {
   if (v === 'invoiced') return <><Totals items={[['Invoiced', rs(f.invoiced), 'with GST'], ['Without GST', rs(f.invoices.reduce((a, i) => a + i.net, 0)), 'taxable value'], ['Invoices', String(f.invoices.filter((i) => i.kind !== 'Credit Note').length), `${plural(f.invoices.filter((i) => i.kind === 'Credit Note').length, 'credit note')} taken off`]]} /><Invoices rows={f.invoices} d={d} period={period} /></>
   if (v === 'receipts') return <><Totals items={[['Received', rs(f.received), plural(f.receipts.length, 'receipt')], ['TDS deducted by customers', rs(f.receipts.reduce((a, r) => a + r.tds, 0)), 'not in the figure beside it'], ['Outstanding today', rs(d.outstanding.inr), plural(d.outstanding.n, 'invoice')]]} /><Receipts rows={f.receipts} d={d} period={period} /></>
   if (v === 'bookings' || v === 'teus') return <><Totals items={[['Bookings', String(f.booked.length), `${f.booked.filter((b) => b.closed).length} closed · ${f.booked.filter((b) => !b.closed).length} open`], ['TEUs', String(f.teuBooked), typesOf(f)], ['Containers', String(f.booked.reduce((a, b) => a + b.n, 0)), 'by the day the booking came in']]} />
-    <FigTable title="By customer" period={period} rows={groupBy(f.booked, 'customer')} id={(g) => g.key} empty="No booking in this period." cols={[{ head: 'Customer', v: (g) => g.name, wrap: true }, { head: 'Bookings', num: true, v: (g) => g.rows.length }, { head: 'TEUs', num: true, strong: true, v: (g) => g.teuAll }]} /><Booked rows={f.booked} period={period} /></>
+    <FigTable title="By customer" period={period} rows={groupBy(f.booked, 'customer')} id={(g) => g.key} to={(g) => link(v, { by: 'customer', key: g.key })} empty="No booking in this period." cols={[{ head: 'Customer', v: (g) => g.name, wrap: true }, { head: 'Bookings', num: true, v: (g) => g.rows.length }, { head: 'TEUs', num: true, strong: true, v: (g) => g.teuAll }]} /><Booked rows={f.booked} period={period} /></>
   if (v === 'closed') return <Closed3 rows={f.closed} period={period} />
   if (v === 'norates') return <NoRates rows={f.noRates} period={period} />
   if (v === 'gross' || v === 'net' || v === 'pat') return <Opened {...p} />

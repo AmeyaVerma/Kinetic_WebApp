@@ -169,7 +169,7 @@ function Overview({ r, ym, urgent }: { r: Report; ym: string; /** the kind of ur
 function AllReports({ kl }: { kl: boolean }) {
   const simple = useSimpleView() // the Customer summary is a page of the MD view
   const l: [string, string, string][] = [['Reports', 'Bookings, invoices, containers', '/reports'], ['Finance reports', 'Registers and statements', '/finance/reports'], ...(simple ? [['Customer summary', 'One customer, everything', '/customer-summary'] as [string, string, string]] : []),
-    ['Customers', 'KYC, terms and contacts', '/customers'], ['Local charges', 'Rates by port and by customer', '/local-charges'], ['Agents', kl ? 'Balance, ports and papers of each' : 'Bookings, contacts and papers of each', '/agents'],
+    ['Customers', 'KYC, terms and contacts', '/customers?list=parties'], ['Local charges', 'Rates by port and by customer', '/local-charges'], ['Agents', kl ? 'Balance, ports and papers of each' : 'Bookings, contacts and papers of each', '/agents'],
     ...(kl ? [['Fleet', 'Where our containers are, grade and age', '/fleet'], ['Free days & D&D', 'Detention by container', '/free-days?tab=dnd']] as [string, string, string][] : [])]
   return <Card className="lg:col-span-2" title="All reports"><nav aria-label="All reports" data-testid="all-reports"><ul className="grid grid-cols-1 border-t border-border sm:grid-cols-2 xl:grid-cols-3">
     {l.map(([t, sub, to]) => <MdRow key={to} title={t} sub={sub} to={to} end={<Pill>Open</Pill>} />)}

@@ -46,7 +46,7 @@ export function KineticReadinessTab() {
         { key: 'company', label: 'Company details on invoices', detail: miss.length ? `Missing in Company settings: ${miss.join(', ')}` : 'GSTIN, PAN and bank account are filled', ok: miss.length === 0 && noBank === 0, blocking: true, link: '/settings' },
         { key: '2fa', label: 'Two-step login for Admins', detail: `${adm2} of ${adm} Admin logins have it on`, ok: adm > 0 && adm2 === adm, blocking: false, link: '/admin/users' },
         { key: 'roles', label: 'Every active login has a role', detail: `${noRole} active logins without a role`, ok: noRole === 0, blocking: true, link: '/admin/users' },
-        { key: 'gst', label: 'Indian customers have a GSTIN', detail: `${noGst} Indian customers without a GSTIN`, ok: noGst === 0, blocking: false, link: '/customers' },
+        { key: 'gst', label: 'Indian customers have a GSTIN', detail: `${noGst} Indian customers without a GSTIN`, ok: noGst === 0, blocking: false, link: '/customers?list=parties' },
         { key: 'approvals', label: 'No approval waiting over 3 days', detail: `${late} requests have waited more than 3 days`, ok: late === 0, blocking: false, link: '/approvals?over3=1' },
       ])
       setErr(''); setAt(new Date())

@@ -57,6 +57,7 @@ const KlMnrBookingPage = lazy(() => import('./pages/mnr/KlMnrBookingPage').then(
 const MnrBookingPage = lazy(() => import('./pages/mnr/MnrBookingPage').then((m) => ({ default: m.MnrBookingPage })))
 const ContainerPositionReportPage = lazy(() => import('./pages/mnr/ContainerPositionReportPage').then((m) => ({ default: m.ContainerPositionReportPage })))
 const QuickBookingPage = lazy(() => import('./pages/rks/QuickBookingPage').then((m) => ({ default: m.QuickBookingPage })))
+const CustomersRoot = lazy(() => import('./pages/rks/CustomerFiguresPage').then((m) => ({ default: m.CustomersRoot })))
 const RatesPage = lazy(() => import('./pages/rks/RatesPage').then((m) => ({ default: m.RatesPage })))
 const ProfitPage = lazy(() => import('./pages/rks/ProfitPage').then((m) => ({ default: m.ProfitPage })))
 const CompanyReportPage = lazy(() => import('./pages/rks/CompanyReportPage').then((m) => ({ default: m.CompanyReportPage })))
@@ -504,7 +505,7 @@ export default function App() {
           {/* final decisions (Part D): no Approvals page on RKS; close requests are decided from the bell, past decisions are on the booking's History */}
           <Route path="/approvals" element={kind === 'rks' ? <Navigate to="/home" replace /> : kind === 'kinetic' ? <KlApprovalsPage /> : <Guard module="approvals"><ApprovalsPage /></Guard>} />
           <Route path="/requests" element={kind === 'kinetic' ? <MovedTo path="/approvals" tab="requests" /> : <Guard module="approvals"><RequestsPage /></Guard>} />
-          <Route path="/customers" element={<Guard module="customers"><CustomersPage /></Guard>} />
+          <Route path="/customers" element={<Guard module="customers"><CustomersRoot /></Guard>} />
           <Route path="/portal/customer" element={<Navigate to="/customers" replace />} />
           <Route path="/customers/:id" element={<Guard module="customers"><CustomersPage /></Guard>} />
           <Route path="/portal/agent" element={kind === 'kinetic' ? <MovedTo path="/master" tab="agent-logins" /> : <Guard module="agents"><AgentsPage /></Guard>} />

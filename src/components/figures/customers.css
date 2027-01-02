@@ -1,0 +1,12 @@
+/* The Customers page and the scorecard (January changes 18 to 23, 32, 40) */
+.cs-share { display: inline-flex; align-items: center; gap: 10px; } .cs-share i { display: block; width: 72px; height: 7px; border-radius: 4px; background: color-mix(in srgb, var(--text) 8%, transparent); overflow: hidden; } .cs-share b { display: block; height: 100%; border-radius: 4px; background: var(--accent); } .cs-share span { min-width: 42px; }
+.cs-pill { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: 12.5px; line-height: 18px; font-weight: 600; white-space: nowrap; background: var(--oex-gy-bg); color: var(--text-2); }
+.cs-pill.ok { background: var(--oex-ok-bg); color: var(--oex-ok); } .cs-pill.warn { background: var(--oex-am-bg); color: var(--oex-am); }
+.cs-pill.bad { background: color-mix(in srgb, var(--oex-rd) 11%, transparent); color: var(--oex-rd); } .cs-pill.new { background: color-mix(in srgb, var(--accent) 11%, transparent); color: var(--link, var(--accent)); }
+.cs-note { border-radius: 10px; padding: 10px 14px; font-size: 13.5px; line-height: 19px; } .cs-note.ok { background: var(--oex-ok-bg); color: var(--oex-ok); } .cs-note.warn { background: var(--oex-am-bg); color: var(--oex-am); } .cs-note.bad { background: color-mix(in srgb, var(--oex-rd) 9%, transparent); color: var(--oex-rd); }
+.cs-two { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; } @media (max-width: 1000px) { .cs-two { grid-template-columns: minmax(0, 1fr); } }
+.cs-months { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; padding: 14px 20px 16px; } .cs-months div { border: 1px solid var(--border); border-radius: 12px; padding: 9px 12px; background: color-mix(in srgb, var(--text) 2.5%, transparent); }
+.cs-months span { display: block; font-size: 12.5px; color: var(--text-muted); } .cs-months b { font-size: 21px; line-height: 27px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.cs-calls { display: grid; gap: 10px; padding: 14px 20px 18px; }
+.cs-box { text-align: right; } .cf-table .cs-box.limit { width: 128px; } .cf-table .cs-box.days { width: 74px; }
+@media (max-width: 640px) { .cs-share i { display: none; } .cs-months, .cs-calls { padding-left: 14px; padding-right: 14px; } }

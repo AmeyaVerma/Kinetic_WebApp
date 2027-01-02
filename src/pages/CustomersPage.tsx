@@ -236,8 +236,8 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
   if (fullId) {
     return (
       <div className="space-y-4">
-        {rksFinal ? <Link to={access.can('master.parties.view') ? '/master/parties' : '/customers'} className="text-xs font-medium text-link hover:underline">← Parties</Link>
-          : <Link to="/customers" className="text-xs font-medium text-link hover:underline">← All customers</Link>}
+        {rksFinal ? <Link to={access.can('master.parties.view') ? '/master/parties' : '/customers?list=parties'} className="text-xs font-medium text-link hover:underline">← Parties</Link>
+          : <Link to="/customers?list=parties" className="text-xs font-medium text-link hover:underline">← All customers</Link>}
         {full ? <CustomerDetail customer={full} /> : <p className="text-sm text-muted">{customers.length === 0 ? 'Loading…' : 'That customer was not found.'}</p>}
       </div>
     )
