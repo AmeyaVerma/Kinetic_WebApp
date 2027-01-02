@@ -57,7 +57,7 @@ export function FigTable<T>({ title, note, cols, rows, id, to, max = 10, period,
   const withTotal = total && rows.length > 1 && sums.some((s) => s !== null)
   const spec = () => ({ title, heading: [title], subtitle: period, noGroups: true, cols: cols.map((c) => ({ label: c.head, group: '' })), rows: [...list.map((r) => cols.map((c) => cell(c, r))), ...(withTotal ? [cols.map((_, i) => (i === 0 ? totalWord : sums[i] === null ? '' : dec(sums[i]!)))] : [])], rowKinds: [...list.map(() => 'row' as const), ...(withTotal ? ['total' as const] : [])] })
   const shown = all ? list : list.slice(0, max)
-  return <Card title={<span>{title}{rows.length > max && !all && <span className="ml-2 text-[12.5px] font-normal text-text-muted">{max} of {rows.length}</span>}</span>} right={rows.length ? <FileButtons spec={spec} file={`${title}, ${period[0] ?? ''}`} /> : undefined}>
+  return <Card title={<span>{title}{rows.length > max && !all && <span className="ml-2 text-[12.5px] font-normal text-text-muted">{max} of {rows.length}</span>}</span>} right={rows.length ? <FileButtons spec={spec} file={`${title}, ${period[0] ?? ''}`.replace(/\s*·\s*/g, ', ').replace(/→/g, 'to')} /> : undefined}>
     <div data-testid={testId}>
       {note && <p className="cf-foot" style={{ paddingBottom: 6 }}>{note}</p>}
       {!rows.length ? <p className="cf-foot" style={{ paddingTop: 10 }}>{empty}</p> : <div className="cf-table"><table className="oex-table keep">

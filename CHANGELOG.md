@@ -2,6 +2,12 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Company report: lines, lanes, map, turnaround, free days
+Built in Kin/Rks Dev (`kr/168`). January changes 26 to 31 and 36, RKS and Kinetic, freight and NVOCC, Admins only. Goes live after `kr/167`.
+- **168** Five new tabs in the Company report. Lines: bookings, TEUs, transit time, roll-overs, delay, buy and margin of each shipping line. Lanes: the same per POL and final destination; a line or lane opens its bookings with their rates. Map: every port with its TEUs and every lane by thickness (TEUs) and colour (margin per TEU), a sketch. Turnaround: days from arrival to closing and to the first Tax Invoice, per customer and per booking, and Outstanding in 0 to 30, 31 to 60 and over 60 days. Free days: containers inside, near and past their free days, with the detention so far where the line's rates are entered. Each table as PDF and Excel. The tabs there were stay.
+**Live steps:** SQL 4091, then the website.
+**Roll back:** revert the merge, then `4091_undo.sql`.
+
 ## (waiting for approval) The timeline of a booking
 Built in Kin/Rks Dev (`kr/167`). January change 9, RKS and Kinetic, freight and NVOCC. Goes live after `kr/166`.
 - **167** Admins see a timeline on the booking: when the enquiry came, the customer confirmed, the booking went to the agent, the line gave it, every change of line, agent or line booking number and every delay with its reason, sailed, arrived, cancelled and why, closed. The ERP records changes and delays by itself as they are saved and never holds one up. Staff fill it from a new card on the Lifecycle, "Dates and changes": the date the customer confirmed, the reason of a change, an entry of their own. Changes already in the history are taken over, without a reason.
