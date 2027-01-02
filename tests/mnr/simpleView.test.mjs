@@ -38,7 +38,7 @@ assert.equal(bookingDate('2026-12-01', '2026-12-03T00:00:00Z'), '2026-12-01'); a
 const plain = NAV_ITEMS.filter((i) => i.path !== '/invoice-approvals')
 const row = (items) => simpleNav(items).filter((i) => i.rank !== undefined).sort((a, z) => a.rank - z.rank).map((i) => `${i.label} ${i.path}`)
 // (26 Dec, "What each person opens": Customers joins, Company report closes the row; 31 Dec: no Rates beside Bookings; January change 6: Profit)
-assert.deepEqual(row(plain).map((x) => x.split(' ').pop()), ['/home', '/freight', '/profit', '/rates', '/mnr-tracking', '/local-charges', '/customers', '/accounts', '/soa', '/company'])
+assert.deepEqual(row(plain).map((x) => x.split(' ').pop()), ['/home', '/freight', '/profit', '/rates', '/customers', '/agents', '/money', '/accounts', '/mnr-tracking', '/local-charges', '/soa', '/company'])
 assert.ok(!row(plain).some((x) => x.includes('view=rates')), 'Rates is its own page (January change 7), not a view of Bookings')
 for (const [p, q, on] of [['/freight', '?view=rates', '/freight'], ['/freight', '', '/freight'], ['/freight/x', '?tab=a', '/freight'], ['/soa/a/2026-12', '', '/soa'], ['/hr', '', null]]) assert.equal(rowActive(row(plain).map((x) => x.split(' ').pop()), p, q), on, p + q)
 assert.ok(!simpleNav(plain.filter((i) => i.path !== '/freight')).some((i) => i.path.startsWith('/freight')), 'no bookings item for whoever may not open them')
@@ -62,7 +62,7 @@ const teuList = (m) => teuByCustomer(tl, m).customers.map((c) => [c.name, c.teu,
 assert.deepEqual(teuList(''), [['B', 5, 1], ['A', 3, 2], ['C', 0, 1]]); assert.deepEqual(teuList('2026-12'), [['B', 5, 1], ['A ', 1, 1]]); assert.deepEqual(teuList('2026-11'), [['A', 2, 1], ['C', 0, 1]])
 assert.deepEqual(monthsOf(tl), ['2026-12', '2026-11']); assert.equal(monthsOf(tl).reduce((n, m) => n + teuByCustomer(tl, m).teu, 0), teuByCustomer(tl).teu)
 assert.equal(teuByCustomer(tl).unsized, 1); assert.equal(teuByCustomer(tl, '2026-12').unsized, 0); assert.equal(monthName('2026-12'), 'Dec 2026'); assert.equal(monthName('x'), 'x')
-assert.deepEqual(row(plain.filter((i) => i.path !== '/soa')).length, 9, 'an item the person may not open is never added')
+assert.deepEqual(row(plain.filter((i) => i.path !== '/soa')).length, 11, 'an item the person may not open is never added')
 // Home: only invoices, and the freight row says how many are overdue
 assert.deepEqual(simpleTodo(0, []), [])
 assert.deepEqual(simpleTodo(2, []).map((r) => [r.key, r.count, r.to]), [['invapproval', 2, '/invoice-approvals']])

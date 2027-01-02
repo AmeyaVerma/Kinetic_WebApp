@@ -2,6 +2,12 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) One menu for the new pages
+Built in Kin/Rks Dev (`kr/165`). January changes 14 and 42, RKS and Kinetic. Goes live after `kr/164`.
+- **165** The MD view's menu is Home, Bookings (NVOCC and Freight at Kinetic), Profit, Rates, Customers, Agents, Money, Invoicing, MNR (RKS), Local charges, SOA and Company report, on one row from a laptop of 1366 up. The full Admin menu has the same pages under a new menu, Figures. On a laptop the RKS search box of Admins is a magnifier until it is used. Staff menus are as they were.
+**Live steps:** the website only.
+**Roll back:** revert the merge.
+
 ## (waiting for approval) Money page, Funds with the agent SOA net, Outstanding ageing
 Built in Kin/Rks Dev (`kr/164`). January changes 14 (Money), 31 and 39, RKS and Kinetic, Admins only. Goes live after `kr/163`.
 - **164** Money (`/money`): Invoiced, Receipts, Outstanding and Payables billed for the period, each opening its list; Outstanding by customer; what waits for your approval; recent receipts, sales invoices and purchase invoices. Funds: payables and receivables of the next 30 days, funds to arrange, agent SOA net, week by week (the figures of the Company report's Funds tab). Outstanding ageing: 0 to 30, 31 to 60 and over 60 days per customer. The Company report's Funds tab shows the agent SOA net too.

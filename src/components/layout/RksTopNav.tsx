@@ -148,7 +148,9 @@ export function RksTopNav() {
   const { visible, kind, klVisible } = useKlNav()
   const { pathname, search } = useLocation()
   // E5 (switch menu_fit): Kinetic's long menu fits, or shows that there is more
-  const fit = useFeature('menu_fit') && kind === 'kinetic'
+  // January changes 14 and 42: RKS's row with Figures (Admins) or with the MD's twelve items needs the same
+  const fitOn = useFeature('menu_fit')
+  const fit = kind === 'kinetic' ? fitOn : kind === 'rks' && visible.some((i) => i.path === '/money')
   // Kinetic (21 Dec): the bar is drawn from Kinetic's own menu (KL_NAV), so NVOCC bookings and Enquiries are on it.
   // Home shows as a link; NVOCC, Freight forwarding, MNR (28 Dec), Finance and Control open as menus.
   // the simple bookings list has its own search box, so a phone does not show two (22 Dec)
@@ -159,7 +161,7 @@ export function RksTopNav() {
   useEffect(() => setSearchOpen(false), [pathname])
   // the MD's bar has no to-do list: it is staff work (22 Dec)
   const simple = useSimpleView()
-  const klOn = kind === 'kinetic' ? klActivePath(pathname, search) : null
+  const klOn = kind === 'kinetic' ? klActivePath(pathname, search, klVisible) : null
   // the simple view keeps Invoicing (his approvals) on the main row, so its number shows there
   const toApprove = useInvoiceApprovalCount()
   const { nav: navRef, pill } = useNavPill(kind === 'kinetic', pathname)
@@ -167,7 +169,7 @@ export function RksTopNav() {
   // Finance belong to Company report there, so it stays lit on them.
   const md = useMdView()
   const groups: { key: string; title?: string; items: BarItem[]; inline?: boolean }[] = kind === 'kinetic'
-    ? KL_NAV_GROUPS.map((g) => ({ key: g.key, title: g.title, inline: md || !['nvocc', 'ff', 'mnr', 'finance', 'control'].includes(g.key), items: klVisible.filter((i) => i.group === g.key) })).filter((g) => g.items.length)
+    ? KL_NAV_GROUPS.map((g) => ({ key: g.key, title: g.title, inline: md || !['nvocc', 'ff', 'mnr', 'figures', 'finance', 'control'].includes(g.key), items: klVisible.filter((i) => i.group === g.key) })).filter((g) => g.items.length)
       .map((g) => (g.items.length === 1 && g.items[0].alone ? { ...g, items: [{ ...g.items[0], label: g.items[0].alone }] } : g))
     : RKS_NAV_GROUPS.map((g) => ({ ...g, items: visible.filter((i) => (i.group ?? 'control') === g.key).sort(byNavRank) })).filter((g) => g.items.length)
   // the MD's row holds two addresses of the bookings page (Bookings and Rates), and at Kinetic his approvals and agents belong to Invoicing and SOA
@@ -178,7 +180,7 @@ export function RksTopNav() {
   // every person's row, not only the MD's: on Finance and Control pages the open item stood out of sight at the right on a phone
   useEffect(() => slideTo(navRef.current, '.is-active'), [md, fit, pathname, search, navN, navRef])
   return (
-    <header className={`rks-topnav ${fit ? 'menu-fit' : ''}`} data-testid="rks-topnav">
+    <header className={`rks-topnav ${fit ? 'menu-fit' : ''} ${md ? 'menu-md' : ''}`} data-testid="rks-topnav">
       <div className="flex min-w-0 items-center gap-3 lg:gap-5">
         {kind === 'kinetic'
           ? <NavLink to="/home" aria-label="Kinetic Line, Home" className="relative shrink-0"><SeasonHat left="-5px" /><img src="/brand/kinetic-line-light.webp" width={800} height={105} alt="Kinetic Line" draggable={false} className="kl-topnav-logo hidden h-[20px] w-auto dark:block lg:h-[26px]" /><img src="/brand/kinetic-line.webp" width={800} height={105} alt="Kinetic Line" draggable={false} className="kl-topnav-logo h-[20px] w-auto dark:hidden lg:h-[26px]" /></NavLink>

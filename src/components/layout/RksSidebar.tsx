@@ -20,13 +20,14 @@ import { simplePageOpen } from '../../lib/simplePages'
 import { useFeature, type FeatureKey } from '../../lib/features'
 
 /** Order inside each RKS group (the brief's order); anything not listed keeps its place after these. */
-const ORDER = ['/home', '/nvocc', '/enquiries', '/freight', '/mnr-tracking', '/delivery-orders', '/inbox', '/dnd', '/tracker', '/fleet', '/mnr', '/bl', '/do', '/finance', '/accounts', '/invoice-approvals', '/local-charges', '/soa', '/agents', '/agreements', '/customers', '/portal/agent', '/approvals', '/requests', '/reports', '/master', '/hr', '/admin/users', '/settings', '/admin/safety', '/admin/database', '/help']
+const ORDER = ['/home', '/profit', '/rates', '/customers', '/agents', '/money', '/nvocc', '/enquiries', '/freight', '/mnr-tracking', '/delivery-orders', '/inbox', '/dnd', '/tracker', '/fleet', '/mnr', '/bl', '/do', '/finance', '/accounts', '/invoice-approvals', '/local-charges', '/soa', '/agreements', '/portal/agent', '/approvals', '/requests', '/reports', '/master', '/hr', '/admin/users', '/settings', '/admin/safety', '/admin/database', '/help']
 export const rksNavRank = (p: string) => { const i = ORDER.indexOf(p); return i < 0 ? 99 : i }
 
 export const RKS_NAV_GROUPS: { key: NonNullable<NavItem['group']>; title?: string }[] = [
   { key: 'main' },
   { key: 'equipment', title: 'Equipment' },
   { key: 'documents', title: 'Documents' },
+  { key: 'figures', title: 'Figures' },
   { key: 'finance', title: 'Finance' },
   { key: 'network', title: 'Network' },
   { key: 'control', title: 'Control' },
@@ -34,6 +35,7 @@ export const RKS_NAV_GROUPS: { key: NonNullable<NavItem['group']>; title?: strin
 
 const groupOf = (i: NavItem) => i.group ?? 'control'
 const RKS_HIDDEN = new Set(['/tracker', '/agents', '/customers', '/approvals', '/admin/safety', '/admin/database', '/help'])
+const RKS_ADMIN_HIDDEN = new Set([...RKS_HIDDEN].filter((p) => p !== '/agents' && p !== '/customers'))
 const NONE = new Set<string>()
 /** KR1 (16 Dec): Kinetic = RKS menu, except Approvals stays (PM answer 1: Kinetic keeps the Approvals page for its NVOCC approval types). */
 const KL_HIDDEN = new Set([...RKS_HIDDEN].filter((p) => p !== '/approvals'))
@@ -84,7 +86,9 @@ export function useRksNav() {
   const financeOpen = rksLook && ((role === 'admin' && !previewAs) || access.any((k) => k.startsWith('fin.') && k.endsWith('.view')))
   // Final decisions (menu, RKS only): Tracker removed (121), Agents and Customers out of the menu so the Network heading goes (162),
   // Approvals page removed (231), Bin and year close and Workbook library are Settings tabs (241, 251), Help moved to the profile menu (32, 247).
-  const rksGone = isRks ? RKS_HIDDEN : rksLook ? KL_HIDDEN : NONE
+  // January change 42: Customers and Agents in figures stand in the Admins' Figures menu; staff keep theirs as it was
+  const figures = isRks && role === 'admin' && !previewAs
+  const rksGone = figures ? RKS_ADMIN_HIDDEN : isRks ? RKS_HIDDEN : rksLook ? KL_HIDDEN : NONE
   // RKS final (241): Settings is company settings only, so staff (who keep their own settings under My settings) see it only when they hold a Bin and year close box.
   // 20 Dec (page plan): at RKS Settings also holds Lifecycle steps and Deleted invoices, so their boxes open it for staff too
   const staffSettings = !rksLook || (role === 'admin' && !previewAs) || access.any((k) => k.startsWith('settings.safety_') && k.endsWith('.view'))
@@ -101,7 +105,7 @@ export function useRksNav() {
   const company = useAuthStore((s) => s.activeCompanyId)
   const inbox = useInboxLive(company, isRks && !simple)
   const staffRow = isRks && role !== 'admin'
-  const visible = simple ? simpleNav(allowed) : allowed.filter((i) => i.path !== '/customer-summary')
+  const visible = simple ? simpleNav(allowed) : allowed.filter((i) => i.path !== '/customer-summary').map((i) => (figures && (i.path === '/agents' || i.path === '/customers') ? { ...i, group: 'figures' as const } : i))
     .filter((i) => !isRks || (i.path !== '/inbox' || inbox) && (i.path !== '/delivery-orders' || role === 'admin' || access.can('rb.lifecycle.view')))
     // documents staff (Invoicing is their only Finance page): Invoicing keeps its place on the row and Master data stays in Control, so a 1280 wide screen still fits
     .map((i) => (staffRow && (i.path === '/reports' || (i.path === '/master' && allowed.filter((x) => x.group === 'finance').length !== 1)) ? { ...i, group: 'main' as const } : i))
@@ -140,7 +144,7 @@ export function RksSidebarContent({ collapsed = false, onToggleCollapsed }: { co
   const { approvalsPending, user, kind, isRks, rksLook, access, visible } = useRksNav()
   const { isKl, klVisible } = useKlNav()
   const { pathname, search } = useLocation()
-  const klActive = isKl ? klActivePath(pathname, search) : null
+  const klActive = isKl ? klActivePath(pathname, search, klVisible) : null
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => { setMenuOpen(false) }, [pathname])
   const menuBox = useRef<HTMLDivElement>(null)
