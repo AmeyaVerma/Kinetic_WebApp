@@ -23,11 +23,11 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { noBill } from '../../lib/misReport'
 import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
-import { NV_PROFIT_RULE } from '../../lib/profitWords'
+import { NV_PROFIT_RULE, PROFIT_RULE } from '../../lib/profitWords'
 import { fundsOf, localPlace, type FundRow, type ProfitRow } from '../../lib/companyFunds'
 import { useNoZoho } from '../../lib/zohoState'
 import { billsWord, boxesAt, boxesOf, emptiesBack, inrShort, monthOf, routesOf, OWED_WORD, STAGE_WORD, sumInr, type BoxState, type OwedPart, type Report, type Ship, type Stage } from '../../lib/companyReport'
-import { mdMargin, sailedIn } from '../../lib/mdHomeKl'
+import { closedIn, closedProfit } from '../../lib/mdHomeKl'
 
 /**
  * Company report (Siddharth, 23 Dec, for Capt. Khurana: "he needs to manage funds, inform customers, overlook everything going on, just
@@ -312,25 +312,25 @@ function Funds({ r, save }: { r: Report; save: Save }) {
   </div>
 }
 
-function Profit({ r, save, loss, month, all }: { r: Report; save: Save; /** Kinetic: only what sailed in this month, as the tile on the MD Home counts it */ month?: string; /** only the bookings that made a loss (from the MIS) */ loss?: boolean; all: () => void }) {
-  const f = useMemo(() => fundsOf(r), [r]), rows = f.profits.filter((p) => (!loss || (!p.missing.length && p.profit < 0)) && (!month || sailedIn(p.ship, month))).map((p) => ({ ...p, id: p.ship.id }))
-  const costs = r.kl ? 'Costs' : 'Line invoices', only = month ? mdMargin(r, month) : null
-  const excel = () => save('Profit', ['Booking', 'Customer', 'Type', r.kl ? 'Freight terms' : 'MBL terms', 'Sales without GST', `${costs} without GST`, 'Prepaid freight, sell less buy', 'Profit', 'Missing'], f.profits.map((p) => [p.ship.ref, p.ship.customer, p.ship.type, p.terms.mbl, Math.round(p.sales), Math.round(p.cost), p.frMargin === null ? '' : Math.round(p.frMargin), p.missing.length ? '' : Math.round(p.profit), p.missing.join(', ')]).concat(f.noBooking.map((x) => [`${x.what}, ${ymWord(x.month.slice(0, 7))}`, 'No booking', '', '', '', '', '', x.open ? '' : Math.round(Number(x.inr)), x.open ? 'Not complete' : ''])))
+function Profit({ r, save, loss, month, all }: { r: Report; save: Save; /** only what was closed in this month, as the figure on the MD Home counts it */ month?: string; /** only the bookings that made a loss (from the MIS) */ loss?: boolean; all: () => void }) {
+  const f = useMemo(() => fundsOf(r), [r]), rows = f.profits.filter((p) => (!loss || (!p.missing.length && p.profit < 0)) && (!month || closedIn(p.ship, month))).map((p) => ({ ...p, id: p.ship.id }))
+  const costs = r.kl ? 'Costs' : 'Line invoices', shut = f.profits.filter((p) => p.ship.stage === 'closed').length, only = month ? closedProfit(r, month) : null
+  const excel = () => save('Profit', ['Booking', 'Customer', 'Type', r.kl ? 'Freight terms' : 'MBL terms', 'Sales without GST', `${costs} without GST`, 'Freight profit', 'Profit', 'Missing'], f.profits.map((p) => [p.ship.ref, p.ship.customer, p.ship.type, p.terms.mbl, Math.round(p.sales), Math.round(p.cost), p.frMargin === null ? '' : Math.round(p.frMargin), p.missing.length ? '' : Math.round(p.profit), p.missing.join(', ')]).concat(f.noBooking.map((x) => [`${x.what}, ${ymWord(x.month.slice(0, 7))}`, 'No booking', '', '', '', '', '', x.open ? '' : Math.round(Number(x.inr)), x.open ? 'Not complete' : ''])))
   return <div className="space-y-3">
-    {only && <Card title={`Bookings that sailed in ${ymWord(month!)}`} right={<button type="button" className={link} onClick={all}>Show all months</button>}><Lines rows={[
-      { k: 'm', label: 'Margin', sub: only.of ? `${only.n} of ${plural(only.of, 'booking')} have every cost in, without GST` : 'Nothing sailed in this month', v: only.n ? inrShort(only.inr) : only.of ? 'Not known' : '—', tone: only.n ? (only.inr < 0 ? 'danger' : 'ok') : undefined },
+    {only && <Card title={`Bookings closed in ${ymWord(month!)}`} right={<button type="button" className={link} onClick={all}>Show all months</button>}><Lines rows={[
+      { k: 'm', label: 'Profit', sub: only.of ? `${only.n} of ${plural(only.of, 'booking')} have their sell and buy in, without GST` : 'No booking was closed in this month', v: only.n ? inrShort(only.inr) : only.of ? 'Not known' : '—', tone: only.n ? (only.inr < 0 ? 'danger' : 'ok') : undefined },
       ...(only.apart ? [{ k: 'a', label: 'Empty moves and other costs without a booking', sub: 'Already taken off above', v: inrShort(only.apart) }] : []),
     ]} /></Card>}
     <Card title="Profit so far"><Lines rows={[
-      { k: 'p', label: 'Profit', sub: `${f.done.length} of ${plural(f.profits.length, 'booking')} have every invoice in, without GST`, v: r.noBills && !f.done.length ? 'Not known' : inrShort(f.profit), tone: r.noBills && !f.done.length ? undefined : f.profit < 0 ? 'danger' : 'ok' },
+      { k: 'p', label: 'Profit', sub: `${f.done.length} of ${plural(shut, 'closed booking')} have their sell and buy in, without GST`, v: r.noBills && !f.done.length ? 'Not known' : inrShort(f.profit), tone: r.noBills && !f.done.length ? undefined : f.profit < 0 ? 'danger' : 'ok' },
       { k: 's', label: 'On sales of', v: inrShort(f.sales) },
       ...(f.noBooking.length ? [{ k: 'e', label: 'Empty moves and other costs without a booking', sub: 'Already in the profit above', v: inrShort(f.apart), tone: f.apart < 0 ? 'danger' as const : undefined }] : []),
-    ]} /><p className="border-t border-border px-5 py-2.5 text-[12.5px] text-text-muted">{r.kl && 'Freight. '}Collect: all sales invoices less all line invoices. Prepaid: ocean freight sell less buy, plus locals. Agent rebates are settled in the SOA and are not in here.{r.kl && ` ${NV_PROFIT_RULE}`}</p></Card>
-    <Card title="Each booking" right={<Button size="sm" variant="secondary" onClick={excel}><Download size={14} /> Excel</Button>}>{loss && <p className={`px-5 pb-2 ${muted}`}>Only bookings that made a loss <button type="button" className={link} onClick={all}>Show all</button></p>}<List<ProfitRow & { id: string }> rows={rows} max={15} empty={loss ? 'No booking with every invoice in made a loss.' : 'No booking has an invoice yet.'} cols={[
+    ]} /><p className="border-t border-border px-5 py-2.5 text-[12.5px] text-text-muted">{PROFIT_RULE} Agent rebates are settled in the SOA and are not in here.{r.kl && ` ${NV_PROFIT_RULE}`}</p></Card>
+    <Card title="Each booking" right={<Button size="sm" variant="secondary" onClick={excel}><Download size={14} /> Excel</Button>}>{loss && <p className={`px-5 pb-2 ${muted}`}>Only bookings that made a loss <button type="button" className={link} onClick={all}>Show all</button></p>}<List<ProfitRow & { id: string }> rows={rows} max={15} empty={loss ? 'No closed booking made a loss.' : month ? 'No booking was closed in this month.' : 'No booking has an invoice yet.'} cols={[
       { h: 'Booking', cell: (p) => <><Ref id={p.ship.id} r={p.ship.ref} /><span className={`block ${muted}`}>{p.ship.customer}</span></> }, { h: r.kl ? 'Terms' : 'MBL', cell: (p) => p.terms.mbl ?? <span className="text-danger">Not set</span> },
       { h: 'Sales', right: true, cell: (p) => inrShort(p.sales) }, { h: costs, right: true, cell: (p) => est(p.cost) },
       { h: "Line's freight check", cell: (p) => (p.diff === null ? <span className="text-text-muted">{p.ship.nv ? 'Our own containers' : p.terms.mbl === 'Prepaid' ? 'Prepaid' : p.lineFr ? 'Buy not entered' : '—'}</span> : Math.abs(p.diff) <= (p.should ?? 0) * 0.02 ? <Pill tone="ok">Matches</Pill> : <span className="text-danger">{inrShort(Math.abs(p.diff))} {p.diff > 0 ? 'more than agreed' : 'less than agreed'}</span>) },
-      { h: 'Missing', cell: (p) => <Missing m={p.missing} /> }, { h: 'Profit', right: true, side: true, cell: (p) => (p.missing.length ? <span className="text-text-muted">Not complete</span> : <b className={`font-semibold ${p.profit < 0 ? 'text-danger' : 'text-ok'}`}>{inrShort(p.profit)}</b>) },
+      { h: 'Missing', cell: (p) => <Missing m={p.missing} /> }, { h: 'Profit', right: true, side: true, cell: (p) => (p.missing.length ? <span className="text-text-muted">{p.ship.stage === 'closed' ? 'Not complete' : 'When closed'}</span> : <b className={`font-semibold ${p.profit < 0 ? 'text-danger' : 'text-ok'}`}>{inrShort(p.profit)}</b>) },
     ]} /></Card>
   </div>
 }
@@ -436,7 +436,7 @@ export function CompanyReportPage() {
       {msg && <p role="alert" className="text-[13px] text-danger">{msg}</p>}
       {r === null ? <Card><p className="px-5 py-6 text-[13px] text-text">The report could not be read just now. Reload to try again.</p></Card>
         : r === undefined ? <Card><div className="space-y-3 p-5" aria-busy="true">{[0, 1, 2].map((i) => <span key={i} className="shimmer block h-10 rounded-chip" />)}</div></Card>
-          : safe(tab === 'ships' ? <Shipments r={r} sp={sp} set={set} save={save} /> : tab === 'money' ? <Money r={r} sp={sp} set={set} save={save} /> : tab === 'funds' ? <Funds r={r} save={save} /> : tab === 'profit' ? <Profit r={r} save={save} loss={sp.get('loss') === '1'} month={r.kl && /^\d{4}-\d{2}$/.test(sp.get('m') ?? '') ? sp.get('m')! : undefined} all={() => set({ loss: null, m: null })} /> : tab === 'bldo' ? <BlDo r={r} sp={sp} set={set} save={save} />
+          : safe(tab === 'ships' ? <Shipments r={r} sp={sp} set={set} save={save} /> : tab === 'money' ? <Money r={r} sp={sp} set={set} save={save} /> : tab === 'funds' ? <Funds r={r} save={save} /> : tab === 'profit' ? <Profit r={r} save={save} loss={sp.get('loss') === '1'} month={/^\d{4}-\d{2}$/.test(sp.get('m') ?? '') ? sp.get('m')! : undefined} all={() => set({ loss: null, m: null })} /> : tab === 'bldo' ? <BlDo r={r} sp={sp} set={set} save={save} />
             : tab === 'month' ? <Month r={r} ym={ym} set={set} /> : tab === 'boxes' ? <Containers r={r} /> : <Overview r={r} ym={r.today.slice(0, 7)} urgent={sp.get('urgent')} />)}
     </OpsPage>
   )

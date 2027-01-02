@@ -1,8 +1,8 @@
 -- What the packages of round two need from each other (3730 to 3739), on a LOCAL copy with every migration; rolled back.
 --   psql -h /var/run/postgresql -d <copy> -f tests/kinetic/joined-db.sql
 \ir money-db/head.sql
-create or replace function pg_temp.pr(b text) returns text language sql security definer as $$ select cost::text || ' ' || profit::text || ' ' || missing::text from public._kl_nv_profit_all('346b813c-572d-487a-ba55-e800f04753fd', pg_temp.g(b)) $$;
-create or replace function pg_temp.parts(b text) returns text language sql security definer as $$ select string_agg(z.part || ' ' || round(z.inr), ', ' order by z.part) from (select x ->> 'part' part, sum((x ->> 'inr')::numeric) inr from public._kl_nv_profit_all('346b813c-572d-487a-ba55-e800f04753fd', pg_temp.g(b)) p, jsonb_array_elements(p.parts) x where x ->> 'side' = 'cost' group by 1) z $$;
+create or replace function pg_temp.pr(b text) returns text language sql security definer as $$ select cost::text || ' ' || profit::text || ' ' || missing::text from public._kl_nv_book_all('346b813c-572d-487a-ba55-e800f04753fd', pg_temp.g(b)) $$;
+create or replace function pg_temp.parts(b text) returns text language sql security definer as $$ select string_agg(z.part || ' ' || round(z.inr), ', ' order by z.part) from (select x ->> 'part' part, sum((x ->> 'inr')::numeric) inr from public._kl_nv_book_all('346b813c-572d-487a-ba55-e800f04753fd', pg_temp.g(b)) p, jsonb_array_elements(p.parts) x where x ->> 'side' = 'cost' group by 1) z $$;
 select pg_temp.sw('nv_profit', true), pg_temp.sw('rates_missing', true);
 
 \echo == the names of the cost types (3660) in the profit rule
@@ -36,6 +36,7 @@ select pg_temp.pg(); update public.kl_port_invoices set removed_at = now() where
 select pg_temp.me('sid');
 select pg_temp.is('bill taken off: it asks again', (select bool_or('Slot cost' = any(missing))::text from rks_rates_missing() where booking_id = pg_temp.g('m1')), 'true');
 
+select pg_temp.shut(); select pg_temp.me('sid');
 \echo == the list of NVOCC bookings shows the profit of Finance (3732)
 select pg_temp.is('the same as booking by booking', (select count(*)::text from kl_booking_profits() l join lateral kl_booking_profit(l.booking_id) b on true where l.profit is distinct from b.profit or l.missing is distinct from b.missing), '0');
 select pg_temp.is('the same as the Company report', (select count(*)::text from kl_booking_profits() l join jsonb_array_elements(md_company_report() -> 'profit') p on p ->> 'ff' = l.booking_id::text where cardinality(l.missing) = 0 and round(l.profit) is distinct from round((p ->> 'profit')::numeric)), '0');

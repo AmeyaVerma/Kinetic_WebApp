@@ -15,7 +15,7 @@ import { COMPANY_LABEL, type Feed, type Money, type ShowIn, type Split } from '.
 import { profitTone } from '../../../lib/profitTone'
 import { CountUp } from '../../ui/motionKit'
 import { featureOn, useFeature } from '../../../lib/features'
-import { NV_PROFIT_RULE } from '../../../lib/profitWords'
+import { NV_PROFIT_RULE, PROFIT_RULE } from '../../../lib/profitWords'
 import { useCompanyKind } from '../../../lib/company'
 import { isFx } from './fxFinance'
 import { ExportBar } from '../../cfs/ui'
@@ -36,12 +36,12 @@ export function useFeed<T>(run: () => Promise<Feed<T>>, deps: unknown[]): Feed<T
 }
 
 /** F57: how RKS works out profit, in the words of the Company report; the other companies keep their own note. */
-export const RKS_PROFIT_RULE = 'Collect: all sales invoices less all line invoices. Prepaid: ocean freight sell less buy, plus locals. Without GST, proformas included. A booking with something missing shows "Not complete" and is not counted.'
+export const RKS_PROFIT_RULE = PROFIT_RULE
 
 /** Which profit rule the open company goes by, its note, and its word for cost. */
 export function useProfitRule(): { rule: boolean; note: string; cost: string; nv: boolean } {
   const rule = useFeature('freight_profit'), kin = useCompanyKind() === 'kinetic', nv = useFeature('finance_nvocc') && kin
-  return { rule, nv, note: nv ? `Freight, ${RKS_PROFIT_RULE.charAt(0).toLowerCase()}${RKS_PROFIT_RULE.slice(1)} ${NV_PROFIT_RULE}` : RKS_PROFIT_RULE, cost: nv ? 'Costs' : 'Line invoices' }
+  return { rule, nv, note: nv ? `${RKS_PROFIT_RULE} ${NV_PROFIT_RULE}` : RKS_PROFIT_RULE, cost: nv ? 'Costs' : 'Line invoices' }
 }
 
 /** F163: how late an amount is, from not due to over 90 days: blue, then warmer with age. Kinetic too by the switch money_screens. */

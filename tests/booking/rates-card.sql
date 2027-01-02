@@ -3,7 +3,10 @@ begin;
 \ir ../payments/people.sql
 select pg_temp.keep('ff', s.id) from public.ff_shipments s where s.ref = 'RKSF2627009931' \gset
 select pg_temp.keep('nv', b.id) from public.bookings b where b.booking_ref = 'KLNVO2627000062' \gset
-delete from public.ff_containers where ff_shipment_id = pg_temp.id('ff'); delete from public.ff_agent_rates where ff_shipment_id = pg_temp.id('ff') and buy_rate = 0;
+set local session_replication_role = replica;
+delete from public.ff_containers where ff_shipment_id = pg_temp.id('ff'); delete from public.ff_agent_rates where ff_shipment_id = pg_temp.id('ff');
+delete from public.incentive_payments where ff_shipment_id = pg_temp.id('ff'); delete from public.booking_rate_parts where ff_shipment_id = pg_temp.id('ff') or booking_id = pg_temp.id('nv'); delete from public.sales_purchase_docs where ff_shipment_id = pg_temp.id('ff');
+set local session_replication_role = origin;
 update public.ff_shipments set number_of_containers = '17', size_of_container = '20GP', container_type = null, closed_at = null where id = pg_temp.id('ff');
 create or replace function pg_temp.save(buy numeric, reb numeric, inc numeric default 100, typ text default '20GP', cur text default 'USD') returns void language sql as $$
   select public.save_agent_rates(pg_temp.id('ff'), jsonb_build_array(jsonb_build_object('container_type', typ, 'currency', cur, 'sell_rate', 1365, 'buy_rate', buy, 'rebate_rate', reb, 'incentive_rate', inc, 'line_paid_rate', 9999)), (select max(updated_at)::text from public.ff_agent_rates where ff_shipment_id = pg_temp.id('ff'))) $$;

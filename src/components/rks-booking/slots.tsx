@@ -46,20 +46,19 @@ export function InvoicingSlot({ shipment: f, admin, prefill, rates }: { shipment
   )
 }
 
-interface FinProfit { sales_inr: number | null; proforma_inr: number | null; cost_inr: number | null; profit_inr: number | null; missing: string[] | null; complete: boolean }
+interface FinProfit { sales_inr: number | null; proforma_inr: number | null; cost_inr: number | null }
+interface Parts { closed_on: string | null; freight_inr: number | null; local_inr: number | null; ancillary_inr: number | null; profit_inr: number | null; missing: string[] | null; local_missing: string[] | null; counts: boolean }
 /**
- * kr/066: the line reads the same figures as Finance > Booking profit (rks_booking_profit), so the line's bill is in the cost, and a booking
- * with something missing says so and shows no profit. Where that figure is off, the older count below stands.
- * 15 Dec: one small line for Admin at the top of Invoicing: invoiced (taxable value of created Tax Invoices and Debit Notes, less Credit
- * Notes, in INR), cost from bills (vendor bills that are not rejected, INR) and profit. GST is left out of both sides.
+ * One small line for Admins at the top of Invoicing: what is invoiced, and the booking's freight, local and ancillary profit (SQL 4083), the same figures as the
+ * Profit page. It says in words when the booking is not closed yet, because only closed bookings count as profit. Where that is off, invoiced less bills stands.
  */
 export function BookingMoneyLine({ ffId }: { ffId: string }) {
-  const [m, setM] = useState<{ inv: number; cost: number; fin?: FinProfit } | 'failed' | null>(null), [turn, setTurn] = useState(0)
+  const [m, setM] = useState<{ inv: number; cost: number; fin?: FinProfit; parts?: Parts } | 'failed' | null>(null), [turn, setTurn] = useState(0)
   useEffect(() => {
     let live = true
     void (async () => {
-      const own = await supabase.rpc('rks_booking_profit', { p_booking: ffId }), fin = own.error ? undefined : (own.data as FinProfit[] | null)?.[0]
-      if (fin) { if (live) setM({ inv: Number(fin.sales_inr ?? 0), cost: Number(fin.cost_inr ?? 0), fin }); return }
+      const [own, split] = await Promise.all([supabase.rpc('rks_booking_profit', { p_booking: ffId }), supabase.rpc('booking_profit_parts', { p_booking: ffId })]), parts = split.error ? undefined : (split.data as Parts[] | null)?.[0], fin = own.error ? undefined : (own.data as FinProfit[] | null)?.[0]
+      if (parts) { if (live) setM({ inv: Number(fin?.sales_inr ?? 0), cost: Number(fin?.cost_inr ?? 0), fin, parts }); return }
       const [i, b] = await Promise.all([
         supabase.from('invoices').select('type, doc_kind, status, locked_at, subtotal, currency, fx_rate').eq('ff_shipment_id', ffId),
         supabase.from('vendor_bills').select('amount_inr, status').eq('ff_shipment_id', ffId),
@@ -77,14 +76,18 @@ export function BookingMoneyLine({ ffId }: { ffId: string }) {
   if (!m) return null
   if (m === 'failed') return <p className="flex flex-wrap items-center gap-3 text-[13px] text-text" role="alert">Invoiced, cost and profit could not be read just now. <TryAgain again={() => setTurn((n) => n + 1)} /></p>
   const f = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`
-  const profit = m.fin?.complete && m.fin.profit_inr != null ? Number(m.fin.profit_inr) : m.inv - m.cost
+  const Fig = ({ label, v, tone, none }: { label: string; v: number | null | undefined; tone?: boolean; none?: string }) => <span>{label} <b className={`font-mono ${tone && v != null ? profitTone(Number(v)) : 'text-heading'}`}>{v == null ? <span className="font-sans text-muted">{none}</span> : <RollFigure value={f(Number(v))} />}</b></span>
+  const p = m.parts, gaps = [...(p?.missing ?? []).filter((x) => x !== 'Booking not closed'), ...(p?.local_missing ?? [])]
   return (
     <p className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-body" data-testid="booking-money-line">
-      <span>{m.fin && Number(m.fin.proforma_inr) > 0 ? 'Invoiced, proformas included' : 'Invoiced'} <b className="font-mono text-heading"><RollFigure value={f(m.inv)} /></b></span>
-      <span>{m.fin ? 'Cost from line and vendor bills' : 'Cost from bills'} <b className="font-mono text-heading"><RollFigure value={f(m.cost)} /></b></span>
-      {m.fin && !m.fin.complete
-        ? <span data-testid="booking-money-open">Profit <b className="text-heading">Not complete</b>{m.fin.missing?.length ? <span className="text-muted">, missing: {m.fin.missing.join(', ')}</span> : null}</span>
-        : <span>Profit <b className={`font-mono ${profitTone(profit)}`}><RollFigure value={f(profit)} /></b></span>}
+      <Fig label={m.fin && Number(m.fin.proforma_inr) > 0 ? 'Invoiced, proformas included' : 'Invoiced'} v={m.inv} />
+      {p ? <>
+        <Fig label="Freight profit" v={p.freight_inr} tone none="not known" />
+        <Fig label="Local profit" v={p.local_inr} tone none="not known" />
+        {Number(p.ancillary_inr ?? 0) !== 0 && <Fig label="Ancillary profit" v={p.ancillary_inr} tone />}
+        {p.counts ? <Fig label="Profit" v={p.profit_inr} tone none="not known" /> : <span data-testid="booking-money-open">Profit <b className="text-heading">{p.closed_on ? 'Not complete' : 'Counted when the booking is closed'}</b></span>}
+        {gaps.length > 0 && <span className="text-muted">Missing: {gaps.join(', ')}</span>}
+      </> : <><Fig label="Cost from bills" v={m.cost} /><Fig label="Profit" v={m.inv - m.cost} tone /></>}
       <span className="text-muted">before GST</span> <AdminOnlyTag />
     </p>
   )

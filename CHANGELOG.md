@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Company summary, Profit page, and profit only from closed bookings
+
+Built in Kin/Rks Dev (`kr/158`). RKS and Kinetic, freight forwarding and NVOCC. Changes 4, 5, 6, 16 and 25 of the January 2027 document. Goes live after `kr/157`.
+
+- **158** Profit counts only closed bookings, in the month they were closed, on every screen and report. Home has a company summary for a month, quarter, financial year, calendar year or any dates: invoiced, receipts, bookings, TEUs, profit, each against the period before, and each opens its details. New Profit page for Admins: gross, net and after tax, split into ocean freight, local and ancillary, by customer, POL and line, with unrealised profit of open bookings kept apart. PDF and Excel on every table.
+
+**Live steps:** SQL 4083, then the website.
+
+**Roll back:** revert the merge commit of `kr/158`, then `4083_undo.sql`.
+
 ## (waiting for approval) Rates card: sell in two columns, payable to line worked out, buy locked
 
 Built in Kin/Rks Dev (`kr/157`). RKS and Kinetic, freight forwarding and NVOCC. Changes 1, 2, 3 and 20 of the January 2027 document.

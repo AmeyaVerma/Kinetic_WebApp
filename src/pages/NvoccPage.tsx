@@ -486,7 +486,7 @@ function NvoccListPage() {
           />
         </Card>
         {seesProfit && !loading && (
-          <p className="ops-cap">{oneProfit ? `Profit (Admin only), without GST, the same figure as Finance. ${NV_PROFIT_RULE} "Not complete": a cost is not entered yet.` : usd
+          <p className="ops-cap">{oneProfit ? `Profit (Admin only), without GST, the same figure as Finance. It is counted once the booking is closed. ${NV_PROFIT_RULE} "Not complete": not closed yet, or its sell or slot cost is not entered.` : usd
             ? `Profit (Admin only) in ₹ at the saved USD rate ₹${usd.rate.toLocaleString('en-IN')} of ${fmtDate(usd.date)}${anyLines ? '; other currencies on their own line' : ''}.`
             : 'Profit (Admin only): no saved USD rate, so each currency is on its own line.'}</p>
         )}

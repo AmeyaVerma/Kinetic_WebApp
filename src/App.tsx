@@ -56,6 +56,7 @@ const SettlementDetailPage = lazy(() => import('./pages/kinetic/SettlementPage')
 const KlMnrBookingPage = lazy(() => import('./pages/mnr/KlMnrBookingPage').then((m) => ({ default: m.KlMnrBookingPage })))
 const MnrBookingPage = lazy(() => import('./pages/mnr/MnrBookingPage').then((m) => ({ default: m.MnrBookingPage })))
 const ContainerPositionReportPage = lazy(() => import('./pages/mnr/ContainerPositionReportPage').then((m) => ({ default: m.ContainerPositionReportPage })))
+const ProfitPage = lazy(() => import('./pages/rks/ProfitPage').then((m) => ({ default: m.ProfitPage })))
 const CompanyReportPage = lazy(() => import('./pages/rks/CompanyReportPage').then((m) => ({ default: m.CompanyReportPage })))
 const CustomerSummaryPage = lazy(() => import('./pages/CustomerSummaryPage').then((m) => ({ default: m.CustomerSummaryPage })))
 const FreightPage = lazy(() => import('./pages/FreightPage').then((m) => ({ default: m.FreightPage })))
@@ -521,6 +522,7 @@ export default function App() {
           {/* RKS final (251): at RKS (and Kinetic, KR1) the Workbook library and Bin and year close are Settings tabs; the old addresses open them */}
           <Route path="/admin/database" element={rksLook ? <Navigate to="/settings?tab=workbooks" replace /> : <Guard module="users"><AdminDatabasePage /></Guard>} />
           <Route path="/reports" element={<Guard module="reports"><ReportsPage /></Guard>} />
+          <Route path="/profit" element={<ProfitPage />} />
           <Route path="/company" element={<CompanyReportPage />} />
           <Route path="/customer-summary" element={<CustomerSummaryPage />} />
           {/* RKS Finance section: RKS only; Admin, or staff with Finance boxes in Detailed access (FinanceGuard turns everyone else away). */}

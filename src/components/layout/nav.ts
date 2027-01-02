@@ -1,4 +1,4 @@
-import { Boxes, Container, Wallet, Database, ClipboardCheck, Users, UserCog, FileBarChart2, ShieldCheck, Route, House, Settings, Trash2, LifeBuoy, Landmark, Clock, Ship, FileText, Scale, Handshake, Briefcase, Inbox, Anchor, type LucideIcon, Wrench, MapPin, Tag } from 'lucide-react'
+import { Boxes, Container, Wallet, Database, ClipboardCheck, Users, UserCog, FileBarChart2, ShieldCheck, Route, House, Settings, Trash2, LifeBuoy, Landmark, Clock, Ship, FileText, Scale, Handshake, Briefcase, Inbox, Anchor, type LucideIcon, Wrench, MapPin, Tag, TrendingUp } from 'lucide-react'
 import type { ModuleKey } from '../../lib/rbac'
 import type { CompanyKind } from '../../lib/company'
 import type { FeatureKey } from '../../lib/features'
@@ -29,6 +29,8 @@ export const NAV_ITEMS: NavItem[] = [
   // 19 Dec (his ask): sits directly above Bookings in the main group; the Sales heading went with it.
   { label: 'Enquiries', path: '/enquiries', icon: Handshake, module: 'freight', group: 'main', adminOnly: true, only: 'rks' },
   { label: 'Freight FWD', path: '/freight', icon: Boxes, module: 'freight', labelFor: { rks: 'Bookings', kinetic: 'Freight forwarding' }, group: 'main' },
+  // January change 6: profit of closed bookings by customer, port and line; Admins only, the database refuses the rest
+  { label: 'Profit', path: '/profit', icon: TrendingUp, module: 'home', group: 'finance', only: 'rks', adminOnly: true },
   // MNR panel (RKS 16 Dec; Kinetic KR2): freight containers still with MNR. Kinetic's NVOCC repair page is /mnr ("M&R"), a different
   // thing, so at Kinetic this one is called "MNR tracking".
   { label: 'MNR', path: '/mnr-tracking', icon: Container, module: 'freight', only: ['rks', 'kinetic'], labelFor: { kinetic: 'MNR tracking' }, group: 'main' },
@@ -82,7 +84,7 @@ const APPROVALS = '/invoice-approvals'
 export const simpleInvoicingPath = (items: Pick<NavItem, 'path'>[] = NAV_ITEMS): string => (items.some((i) => i.path === APPROVALS) ? APPROVALS : '/accounts')
 export function simpleNav(items: NavItem[]): NavItem[] {
   const invoicing = simpleInvoicingPath(items)
-  const main = ['/home', '/freight', '/mnr-tracking', '/local-charges', '/customers', invoicing, '/soa', '/company']
+  const main = ['/home', '/freight', '/profit', '/mnr-tracking', '/local-charges', '/customers', invoicing, '/soa', '/company']
   const more: NavItem[] = [{ label: 'Customers', path: '/customers', icon: Users, module: 'customers' }]
   return [...items, ...more].filter((i) => main.includes(i.path)).map((i) => ({ ...i, label: i.path === invoicing ? 'Invoicing' : i.label, group: 'main' as const, rank: main.indexOf(i.path) }))
     .filter((i, n, l) => l.findIndex((x) => x.path === i.path) === n)
@@ -162,6 +164,7 @@ export const KL_NAV: KlNavItem[] = [
   { label: 'Seals', path: '/free-days?tab=seals', icon: Tag, modules: ['mnr', 'nvocc'], group: 'mnr' },
   { label: 'Free days', path: '/free-days?tab=dnd', icon: Clock, modules: ['dnd'], group: 'mnr', also: ['/dnd', '/detention'] },
   { label: 'Fleet', path: '/fleet', icon: Container, modules: ['fleet'], group: 'mnr', also: ['/master/containers'] },
+  { label: 'Profit', path: '/profit', icon: TrendingUp, modules: ['home'], group: 'finance', adminOnly: true },
   { label: 'Finance', path: '/finance', icon: Landmark, modules: ['accounts'], group: 'finance' },
   { label: 'Invoicing', path: '/accounts', icon: Wallet, modules: ['accounts'], group: 'finance', also: ['/payables', '/port-invoices'] },
   // SQL 2807 (22 Dec): Kinetic invoices go through the same three approvals as RKS
@@ -182,7 +185,7 @@ export const KL_NAV: KlNavItem[] = [
  */
 export function klMdNav(items: KlNavItem[], agents: boolean): KlNavItem[] {
   const has = (p: string) => items.find((i) => i.path === p), nv = has('/nvocc')
-  const l: (KlNavItem | false | undefined)[] = [has('/home'), nv && { ...nv, label: 'NVOCC' }, has('/freight') && { ...has('/freight')!, label: 'Freight' }, has('/local-charges'),
+  const l: (KlNavItem | false | undefined)[] = [has('/home'), nv && { ...nv, label: 'NVOCC' }, has('/freight') && { ...has('/freight')!, label: 'Freight' }, has('/profit'), has('/local-charges'),
     { label: 'Customers', path: '/customers', icon: Users, modules: ['customers'], group: 'main' }, agents && has('/soa') && { ...has('/soa')!, label: 'Agents and SOA', also: ['/agents'] },
     has('/invoice-approvals') && { ...has('/invoice-approvals')!, label: 'Invoicing', also: ['/approvals', '/bl-approvals'] }, has('/company')]
   return l.filter((i): i is KlNavItem => !!i).map((i) => ({ ...i, group: 'main' as const }))
@@ -204,4 +207,4 @@ export function klActivePath(pathname: string, search = ''): string | null {
 }
 
 /** Kinetic pages guarded as Admin only on top of their ticks (row 003c). Agency agreements and Finance were Admin only already. */
-export const KL_ADMIN_ONLY_PATHS = ['/soa', '/admin/users', '/people', '/hr', '/agreements', '/enquiries', '/company']
+export const KL_ADMIN_ONLY_PATHS = ['/soa', '/admin/users', '/people', '/hr', '/agreements', '/enquiries', '/company', '/profit']

@@ -144,3 +144,5 @@ ccc36f7c1f2d1e3da405f2cad7a412a9 4081_tax_invoice_papers_later.sql
 d62e89b7e37571b7fbc36f58a111e9fb 4081_undo.sql
 3cdac9d567298f2520b75fd41ad3667e 4082_rates_card.sql
 1cf2323b107653af4454a097f5a3af20 4082_undo.sql
+cbfb6f77c6cb7f6d01c9e161c18333e8 4083_closed_profit.sql
+c867266c439f1ad2d65071f2ea977b71 4083_undo.sql

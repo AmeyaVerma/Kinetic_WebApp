@@ -92,7 +92,7 @@ export function Customer360({ partyId, name = '', asList = false, setAsList, onT
             <Tile label="Average clearance" value={sstat?.avg_clearance_days == null ? '—' : `${sstat.avg_clearance_days} days`} sub="Invoice date to payment" go="c360-outstanding" />
           </>
         )}
-        {isAdmin && <Tile label="Profit this year" value={`₹ ${inr(profitFy)}`} sub="Admin only" tone={profitTone(profitFy)} go="c360-profit" />}
+        {isAdmin && <Tile label="Profit this year" value={`₹ ${inr(profitFy)}`} sub="Closed bookings · Admin only" tone={profitTone(profitFy)} go="c360-profit" />}
       </div>
       <Lanes lanes={lanes} />
       <div id="c360-bookings" className="scroll-mt-20"><BookingsList list={list} showClosed={showClosed} setShowClosed={setShowClosed}
@@ -100,10 +100,10 @@ export function Customer360({ partyId, name = '', asList = false, setAsList, onT
       <div id="c360-outstanding" className="scroll-mt-20"><Outstanding v={v} loaded={access.loaded} docs={docs} kl={kl} pf={pf} /></div>
       {isAdmin && (
         <section data-testid="profit-trend" id="c360-profit" className="scroll-mt-20">
-          <h4 className="mb-1 text-sm font-semibold text-text">Bookings and profit per month, FY {fyl.label} <span className="ml-1 text-[11px] font-normal text-muted">Admin only · by month the booking was made · total <span className={profitTone(profitFy)}>₹ {inr(profitFy)}</span></span></h4>
-          {chartRows.length === 0 ? <p className="text-sm text-muted">No invoiced or costed bookings this year.</p> : (
+          <h4 className="mb-1 text-sm font-semibold text-text">Bookings and profit per month, FY {fyl.label} <span className="ml-1 text-[11px] font-normal text-muted">Admin only · closed bookings, by the month they were closed · total <span className={profitTone(profitFy)}>₹ {inr(profitFy)}</span></span></h4>
+          {chartRows.length === 0 ? <p className="text-sm text-muted">No booking of this customer was closed this year.</p> : (
             <div className="grid gap-3 lg:grid-cols-2">
-              <div className="rounded-card border border-border p-3"><p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Bookings</p><Bars data={chartRows} x="month" series={[{ key: 'bookings', label: 'Bookings', color: VIZ[0] }]} height={180} /></div>
+              <div className="rounded-card border border-border p-3"><p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Bookings closed</p><Bars data={chartRows} x="month" series={[{ key: 'bookings', label: 'Bookings closed', color: VIZ[0] }]} height={180} /></div>
               <div className="rounded-card border border-border p-3"><p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Profit (₹)</p><Bars data={chartRows} x="month" series={[{ key: 'profit', label: 'Profit ₹', color: VIZ[1] }]} height={180} /></div>
             </div>
           )}
@@ -127,7 +127,7 @@ export function Customer360({ partyId, name = '', asList = false, setAsList, onT
             <Tile label="Average clearance" value={sstat?.avg_clearance_days == null ? '—' : `${sstat.avg_clearance_days} days`} sub="Invoice date to payment" />
           </>
         )}
-        {isAdmin && <Tile label="Profit this year" value={`₹ ${inr(profitFy)}`} sub="Admin only" tone={profitTone(profitFy)} />}
+        {isAdmin && <Tile label="Profit this year" value={`₹ ${inr(profitFy)}`} sub="Closed bookings · Admin only" tone={profitTone(profitFy)} />}
         <Tile label="Last mail from the ERP" value={v.last_mail ? fmtDate(v.last_mail.at) : 'None yet'} sub={v.last_mail ? `${v.last_mail.subject ?? '(no subject)'} · ${v.last_mail.status}` : 'No mail queued for this customer'} />
       </div>
 
@@ -165,8 +165,8 @@ export function Customer360({ partyId, name = '', asList = false, setAsList, onT
 
       {isAdmin && (
         <section data-testid="profit-trend">
-          <h4 className="mb-1 text-sm font-semibold text-text">Profit trend, FY {fyl.label} <span className="ml-1 text-[11px] font-normal text-muted">Admin only · by month the booking was made · total <span className={profitTone(profitFy)}>₹ {inr(profitFy)}</span></span></h4>
-          {profitRows.length === 0 ? <p className="text-sm text-muted">No invoiced or costed bookings this year.</p> : (
+          <h4 className="mb-1 text-sm font-semibold text-text">Profit trend, FY {fyl.label} <span className="ml-1 text-[11px] font-normal text-muted">Admin only · closed bookings, by the month they were closed · total <span className={profitTone(profitFy)}>₹ {inr(profitFy)}</span></span></h4>
+          {profitRows.length === 0 ? <p className="text-sm text-muted">No booking of this customer was closed this year.</p> : (
             <div className="space-y-1">{profitRows.map((p) => (
               <div key={p.month} className="flex items-center gap-3 text-xs"><span className="w-20 text-muted">{new Date(p.month).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</span>
                 <span className="h-3 rounded opacity-80" style={{ width: `${Math.max(2, Math.abs(p.profit_inr) / maxP * 60)}%`, background: profitColor(p.profit_inr) }} />

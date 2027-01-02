@@ -1,6 +1,6 @@
 import { useShowAll } from '../../lib/exportAll'
 import { DocDropCard } from '../home/DocDropCard'
-import { ProfitCards } from '../profit/ProfitCards'
+import { CompanySummary } from '../figures/CompanySummary'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -105,7 +105,7 @@ export function MdHome({ err, ready, live, all, free, owed, collected }: { err: 
         ]} />
       </InHero>
       <DocDropCard />
-      <ProfitCards />
+      <CompanySummary />
 
       <div className="m-stagger grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="md-first-row">
         <Card title={<Counted n={asks?.length}>Proformas for your decision</Counted>} right={<Link className="ops-link" to="/invoice-approvals">Invoicing</Link>}>
