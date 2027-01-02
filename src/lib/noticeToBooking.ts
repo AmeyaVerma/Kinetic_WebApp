@@ -1,11 +1,12 @@
 import type { CanPayload } from './pdf/templates/RksDocuments'
+import { needsJobOrder } from './jobOrders.ts'
 import { isoFromTyped } from './typedDay.ts'
 
 /**
  * siddharth, 30 Dec: what is changed on the arrival notice is changed on the booking too. Pure rules here; ff/IssueDocumentDialog saves them.
  * Only what the person typed in this window goes: an older notice opened again may hold an older ETA than the booking, and that never overwrites it.
  */
-type Notice = Pick<CanPayload, 'eta_pod' | 'etd_pol' | 'igm' | 'igm_item' | 'free_days_n' | 'cfs' | 'empty_yard' | 'hbl_no' | 'hbl_terms' | 'containers'>
+type Notice = Pick<CanPayload, 'eta_pod' | 'etd_pol' | 'igm' | 'igm_item' | 'free_days_n' | 'cfs' | 'empty_yard' | 'hbl_no' | 'hbl_terms' | 'containers'> & Partial<Pick<CanPayload, 'pod' | 'place_of_delivery'>>
 export interface NoticeChanges {
   /** columns of the booking */ booking: Record<string, string | number | null>
   /** ETD and ETA: on a voyage of the vessel list they are the voyage's */ dates: { pol_etd?: string; pod_eta?: string }
@@ -34,7 +35,9 @@ export function noticeChanges(now: Notice, opened: Notice, booking: Notice): Not
     if (m && (!m[2] || on)) { out.booking.igm_no = m[1]; if (on) out.booking.igm_date = on; say('IGM', igm) }
   }
   const text: [keyof Omit<Notice, 'containers'>, string, string][] = [['igm_item', 'igm_item_no', 'IGM item'], ['cfs', 'cfs_name', 'CFS'], ['empty_yard', 'empty_container_yard_origin', 'empty yard'], ['hbl_no', 'hbl_no', 'HBL no.']]
-  for (const [k, col, label] of text) { const v = typed(k); if (v) { out.booking[col] = v; say(label, v) } }
+  // January change 12: the booking keeps a CFS only when it goes to Nhava Sheva; elsewhere what is typed stays on the notice
+  const ours = needsJobOrder(booking.place_of_delivery, booking.pod)
+  for (const [k, col, label] of text) { const v = typed(k); if (v && (k !== 'cfs' || ours)) { out.booking[col] = v; say(label, v) } }
   const terms = typed('hbl_terms'), pc = terms && (/^prepaid$/i.test(terms) ? 'Prepaid' : /^collect$/i.test(terms) ? 'Collect' : null)
   if (pc && pc !== booking.hbl_terms) { out.booking.hbl_freight_terms = pc; say('HBL freight', pc) }
   const free = typed('free_days_n')

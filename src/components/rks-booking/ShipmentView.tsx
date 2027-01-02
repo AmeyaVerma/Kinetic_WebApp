@@ -8,7 +8,7 @@ import { HsCodesField } from '../ff/HsCodesField'
 import { FieldPill } from '../ui/Field'
 import { RksCustoms, RksExceptions, RksHazardous } from '../ff/RksBookingExtras'
 import {
-  IncotermF, JobOrderRow, MasterF, PartyF, SectorPill, SelectF, TextF, VesselVoyageF, useRksEdit,
+  CfsF, IncotermF, JobOrderRow, MasterF, PartyF, SectorPill, SelectF, TextF, VesselVoyageF, useRksEdit,
 } from '../ff/RksBookingTabs'
 import { bkDate, BkCard, todayIst } from './ui'
 import { igmDateProblem, igmNoProblem } from '../../lib/igmDue'
@@ -73,7 +73,7 @@ export function ShipmentView({ shipment: f }: { shipment: FfShipment }) {
           <PartyF label="Notify party" nameKey="notifyParty" idKey="notifyPartyId" roles={['Importer', 'Exporter']} />
           {sea && <MasterF label="CHA" master="cha" nameKey="chaName" idKey="chaId" />}
           <MasterF label="Overseas agent" master="agent" nameKey="agentName" idKey="agentRef" />
-          {sea && imp && <MasterF label="CFS" master="cfs" nameKey="cfsName" idKey="cfsId" />}
+          {sea && imp && <CfsF />}
           {sea && imp && <JobOrderRow />}
         </Grid>
       </BkCard>
