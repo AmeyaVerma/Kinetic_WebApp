@@ -2,6 +2,12 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Money page, Funds with the agent SOA net, Outstanding ageing
+Built in Kin/Rks Dev (`kr/164`). January changes 14 (Money), 31 and 39, RKS and Kinetic, Admins only. Goes live after `kr/163`.
+- **164** Money (`/money`): Invoiced, Receipts, Outstanding and Payables billed for the period, each opening its list; Outstanding by customer; what waits for your approval; recent receipts, sales invoices and purchase invoices. Funds: payables and receivables of the next 30 days, funds to arrange, agent SOA net, week by week (the figures of the Company report's Funds tab). Outstanding ageing: 0 to 30, 31 to 60 and over 60 days per customer. The Company report's Funds tab shows the agent SOA net too.
+**Live steps:** SQL 4089, then the website.
+**Roll back:** revert the merge, then `4089_undo.sql`. Nothing is stored.
+
 ## (waiting for approval) Agents: confirmation time, rate history, ongoing rates and rebate credit
 
 Built in Kin/Rks Dev (`kr/163`). RKS and Kinetic. Change 24 of the January 2027 document. Goes live after `kr/162`.
