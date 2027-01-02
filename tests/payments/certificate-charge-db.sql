@@ -15,7 +15,7 @@ create or replace function pg_temp.blocked(c text, bk text) returns boolean lang
 do $t$ declare c text; bk text; v uuid; w uuid; begin
   perform pg_temp.yes('the name of the line', public._is_cert_line('FREIGHT CERTIFICATE') and public._is_cert_line('Freight Certificate Charges') and not public._is_cert_line('OCEAN FREIGHT') and not public._is_cert_line('CERTIFICATE OF ORIGIN'));
   for c, bk in values ('rks', 'f'), ('kinetic', 'f'), ('kinetic', 'b') loop
-    perform pg_temp.be('sud', c); perform pg_temp.eq(c || bk || ' no certificate', pg_temp.st(c, bk), '{"on": null, "last": null, "made": false}'::jsonb);
+    perform pg_temp.be('sud', c); perform pg_temp.eq(c || bk || ' no certificate', pg_temp.st(c, bk) - 'freight', '{"on": null, "last": null, "made": false}'::jsonb);
     perform pg_temp.back(); perform pg_temp.yes('closing is not held for it', not pg_temp.blocked(c, bk));
     set local session_replication_role = replica;
     if bk = 'f' then insert into public.ff_doc_files (tenant_id, ff_shipment_id, slot, kind, version, file_name, storage_path) values (pg_temp.co(c), pg_temp.id(c || '_f'), 'FREIGHT_CERT', 'upload', 1, 'TEST.pdf', 'TEST/' || c);
@@ -39,5 +39,31 @@ do $t$ declare c text; bk text; v uuid; w uuid; begin
     perform pg_temp.be('dha', c); perform pg_temp.yes('Dhananjay sees no amount', coalesce(pg_temp.st(c, bk) -> 'last', 'null') = 'null');
   end loop;
   perform pg_temp.be('sid', 'rks'); perform pg_temp.yes('another company''s booking gives nothing', public.cert_charge_state(pg_temp.id('kinetic_f')) is null and public.cert_charge_state(null, pg_temp.id('kinetic_b')) is null);
+end $t$;
+-- 4094: the freight invoice brings the charge at RKS, without a certificate
+do $t$ declare c text; fr uuid; v uuid; w uuid; begin
+  for c in values ('rks'), ('kinetic') loop
+    perform pg_temp.back(); set local session_replication_role = replica;
+    delete from public.ff_doc_files where ff_shipment_id = pg_temp.id(c || '_f') and slot = 'FREIGHT_CERT'; update public.invoices set status = 'Cancelled', cancelled_at = now() where ff_shipment_id = pg_temp.id(c || '_f'); set local session_replication_role = origin;
+    perform pg_temp.be('sud', c); fr := pg_temp.mk(c, 'f', '[["DOCUMENTATION", 100]]'); v := pg_temp.mk(c, 'f', '[["DOCUMENTATION", 8450]]');
+    perform pg_temp.back(); set local session_replication_role = replica; update public.invoices set bill_type = 'freight' where id = fr; set local session_replication_role = origin;
+    perform pg_temp.be('sud', c); perform pg_temp.yes(c || ': a freight draft brings nothing', coalesce(pg_temp.st(c, 'f', v) -> 'freight', 'null') = 'null');
+    perform pg_temp.back(); set local session_replication_role = replica; update public.invoices set doc_kind = 'Tax Invoice' where id = fr; set local session_replication_role = origin;
+    perform pg_temp.be('sud', c);
+    if c = 'kinetic' then
+      perform pg_temp.yes('Kinetic follows the certificate only', coalesce(pg_temp.st(c, 'f', v) -> 'freight', 'null') = 'null' and public.rks_invoice_approval_send(v, 'Proforma', 'TEST the agreed rate differs') is not null);
+    else
+      perform pg_temp.yes('the freight invoice brings it', (pg_temp.st(c, 'f', v) #>> '{freight,must}')::boolean and not (pg_temp.st(c, 'f', v) ->> 'made')::boolean);
+      perform pg_temp.no(format('select public.rks_invoice_approval_send(%L, ''Proforma'', ''TEST the agreed rate differs'')', v), 'has the freight invoice of this booking');
+      w := pg_temp.mk(c, 'f', '[["DOCUMENTATION", 8450]]', 'additional_local'); perform pg_temp.yes('an additional one is not held', public.rks_invoice_approval_send(w, 'Proforma', 'TEST the agreed rate differs') is not null);
+      perform pg_temp.mk(c, 'f', '[["DOCUMENTATION", 8450], ["FREIGHT CERTIFICATE", 1750]]', 'local', v);
+      perform pg_temp.yes('with it, it goes', public.rks_invoice_approval_send(v, 'Proforma', 'TEST the agreed rate differs') is not null);
+      perform pg_temp.back(); perform pg_temp.yes('closing is not held for it', not pg_temp.blocked(c, 'f'));
+      set local session_replication_role = replica; update public.invoice_lines set rate = 0 where invoice_id = v and particulars ~* 'certificate'; set local session_replication_role = origin;
+      perform pg_temp.be('sud', c); w := pg_temp.mk(c, 'f', '[["DOCUMENTATION", 8450]]'); perform pg_temp.yes('a second local one is not held', not (pg_temp.st(c, 'f', w) #>> '{freight,must}')::boolean and public.rks_invoice_approval_send(w, 'Proforma', 'TEST the agreed rate differs') is not null);
+      perform pg_temp.back(); set local session_replication_role = replica; update public.invoices set party_id = pg_temp.id('kinetic_p') where id = fr; update public.invoices set status = 'Cancelled', cancelled_at = now() where ff_shipment_id = pg_temp.id('rks_f') and id <> fr; set local session_replication_role = origin;
+      perform pg_temp.be('sud', c); perform pg_temp.yes('another customer''s freight invoice only offers it', pg_temp.st(c, 'f') #>> '{freight,must}' = 'false');
+    end if;
+  end loop;
 end $t$;
 rollback;

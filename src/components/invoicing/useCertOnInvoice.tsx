@@ -7,13 +7,14 @@ import { certCharge, type CertCharge } from '../../lib/certCharge'
 import type { InvoiceItem } from './ItemSearch'
 import { lineFromItem, newKey } from './lineFromItem'
 
-interface Args { on: boolean; ffId: string | null; bookingId: string | null; partyId: string | null; invoiceId: string | null; /** a Local or Additional local invoice */ local: boolean; lines: EditorLine[]; setLines: Dispatch<SetStateAction<EditorLine[]>>; zeroGst: boolean; percentDiscount: boolean }
+interface Args { on: boolean; ffId: string | null; bookingId: string | null; partyId: string | null; invoiceId: string | null; /** a Local or Additional local invoice */ local: boolean; /** a Local invoice, not an Additional one */ first: boolean; lines: EditorLine[]; setLines: Dispatch<SetStateAction<EditorLine[]>>; zeroGst: boolean; percentDiscount: boolean }
 
 /**
  * A freight certificate made for the booking is charged (siddharth, 30 Dec; SQL 4064). While no other invoice has the charge, a Local invoice gets the line by itself and any other
  * invoice offers it. There is no standard amount: it starts with what this customer paid last time, or empty, and is typed. The database refuses to send a Local invoice without it.
+ * At RKS (January change 45, SQL 4094) the freight invoice brings the charge too, whether or not a certificate was made: the first Local invoice to the same customer gets the line by itself.
  */
-export function useCertOnInvoice({ on, ffId, bookingId, partyId, invoiceId, local, lines, setLines, zeroGst, percentDiscount }: Args) {
+export function useCertOnInvoice({ on, ffId, bookingId, partyId, invoiceId, local, first, lines, setLines, zeroGst, percentDiscount }: Args) {
   const id = ffId ?? bookingId, [got, setGot] = useState<{ id: string; party: string | null; s: CertCharge; item: InvoiceItem | null } | null>(null)
   const mine = useRef<{ key: string; rate: number } | null>(null) // the line put in by itself, and its amount then
   const put = useRef(false) // once: a line taken off is not put back by itself
@@ -24,7 +25,7 @@ export function useCertOnInvoice({ on, ffId, bookingId, partyId, invoiceId, loca
       .then(([s, i]) => { if (live) setGot(s ? { id, party: partyId, s, item: (i.data?.[0] as InvoiceItem | undefined) ?? null } : null) })
     return () => { live = false }
   }, [on, id, ffId, bookingId, partyId, invoiceId])
-  const ready = on && got?.id === id && got.party === partyId ? got : null, due = !!ready?.s.made && !ready.s.on, last = ready?.s.last ?? null
+  const ready = on && got?.id === id && got.party === partyId ? got : null, free = !!ready && !ready.s.on, held = free && (ready.s.made ? local : first && !!ready.s.freight?.must), due = free && (ready.s.made || !!ready.s.freight), last = ready?.s.last ?? null
 
   const make = (): EditorLine => {
     const cur = last?.currency ?? 'INR'
@@ -37,20 +38,20 @@ export function useCertOnInvoice({ on, ffId, bookingId, partyId, invoiceId, loca
   useEffect(() => {
     if (!ready) return
     const m = mine.current
-    if (m && (!local || !due)) { // no longer a Local invoice, or charged elsewhere: the line put in by itself goes again, unless its amount was typed
+    if (m && !held) { // no longer a Local invoice, or charged elsewhere: the line put in by itself goes again, unless its amount was typed
       mine.current = null; put.current = false
       setLines((ls) => ls.some((l) => l.key === m.key && l.rate === m.rate) ? ls.filter((l) => l.key !== m.key) : ls)
     } else if (m) { // another customer: what that one paid, unless an amount was typed
       const n = make(); mine.current = { key: m.key, rate: n.rate }
       if (n.rate !== m.rate) setLines((ls) => ls.map((l) => l.key === m.key && l.rate === m.rate ? { ...l, rate: n.rate, currency: n.currency, exRate: n.exRate } : l))
-    } else if (due && local && !put.current) add()
+    } else if (held && !put.current) add()
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, due, local])
+  }, [ready, held])
 
   const line = lines.find((l) => isCertLine(l.name))
   const strip: ReactNode = due && (!line || !(line.rate > 0)) ? (
     <p role="status" data-testid="cert-due" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-btn bg-was px-3 py-2 text-[13px] text-wa">
-      <span>{line ? 'Type what this customer pays for the freight certificate.' : local ? 'A freight certificate was made for this booking and its charge is on no invoice yet. It has to be on this one.' : 'A freight certificate was made for this booking and its charge is on no invoice yet.'}</span>
+      <span>{line ? 'Type what this customer pays for the freight certificate.' : `${ready?.s.made ? 'A freight certificate was made for this booking' : `The freight invoice of this booking is ${ready?.s.freight?.no ?? 'made'}`} and the freight certificate charge is on no invoice yet.${held ? ' It has to be on this one.' : ''}`}</span>
       {!line && <button type="button" onClick={add} className="min-h-6 font-semibold underline max-md:min-h-10">Add the charge</button>}
     </p>
   ) : null

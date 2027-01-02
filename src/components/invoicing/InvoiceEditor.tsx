@@ -542,7 +542,7 @@ export function InvoiceEditor({
   // SQL 4064: the charge of a freight certificate made for the booking
   const cc = useCertOnInvoice({
     on: typed && !locked && canEdit && (coKind === 'rks' || coKind === 'kinetic') && (row ? row.doc_kind === 'Proforma' : !invoiceId), ffId: onFf, bookingId: onBk, partyId: party?.id ?? null, invoiceId: row?.id ?? null,
-    local: isLocalBill(billType), lines, setLines, zeroGst: isSezTreatment(party?.gstTreatment), percentDiscount: pctDisc,
+    local: isLocalBill(billType), first: billType === 'local', lines, setLines, zeroGst: isSezTreatment(party?.gstTreatment), percentDiscount: pctDisc,
   })
 
   // SQL 4074: the USD 250 of a corrected House BL

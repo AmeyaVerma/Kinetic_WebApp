@@ -2,6 +2,12 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Freight certificate charges with the freight invoice
+Built in Kin/Rks Dev (`kr/172`). January change 45, RKS. Goes live after `kr/171`.
+- **172** Once a customer's freight invoice is out, that customer's Local invoice gets the line "FREIGHT CERTIFICATE" by itself, whether or not a certificate was made. The amount is typed. Without it the Local invoice cannot be sent for approval. Kinetic keeps the certificate as the trigger.
+**Live steps:** SQL 4094, then the website.
+**Roll back:** revert the merge, then `4094_undo.sql`.
+
 ## (waiting for approval) Month-end MD report
 Built in Kin/Rks Dev (`kr/171`). January change 41, RKS and Kinetic, Admins only. Goes live after `kr/170`.
 - **171** One PDF of the whole month, made by the ERP on the 1st and kept in Company report, MD report: summary against last month and last year, profit, customers, lines, lanes and agents, Outstanding and funds, and the alerts still open. Also as Excel. Earlier months are made when an Admin presses the button. Nothing is mailed.
