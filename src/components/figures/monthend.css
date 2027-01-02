@@ -1,0 +1,13 @@
+/* Month-end MD report, a tab of the Company report (January change 41) */
+.me-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 16px; align-items: start; } @media (max-width: 1000px) { .me-two { grid-template-columns: minmax(0, 1fr); } }
+.me-list { padding: 4px 12px 2px; } .me-list + .cf-foot { padding-top: 12px; } .me-list li { display: flex; align-items: center; gap: 12px; padding: 9px 8px; border-bottom: 1px solid var(--border); } .me-list li.on .me-pick { text-decoration: underline; text-underline-offset: 4px; }
+.me-pick { flex: 1 1 auto; text-align: left; font-size: 14.5px; font-weight: 600; color: var(--text); background: none; cursor: pointer; }
+.me-back { border: 1px solid var(--border); border-radius: 20px; padding: 18px; background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
+.me-sheet { border: 1px solid var(--border); border-radius: 6px; background: var(--surface); padding: 28px 28px 24px; min-height: 360px; color: var(--text); }
+.me-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-size: 13px; color: var(--text-2); } .me-head i { display: block; flex: 0 1 150px; } .me-head i img { display: block; width: auto; max-width: 100%; max-height: 32px; object-fit: contain; object-position: left; } .me-head span { white-space: nowrap; }
+.me-sheet h2 { margin-top: 22px; font-size: 24px; line-height: 30px; font-weight: 650; letter-spacing: -0.02em; } .me-sheet h3 { margin-top: 20px; font-size: 14px; font-weight: 600; } .me-mut { font-size: 13px; color: var(--text-muted); } .me-made { margin-top: 18px; }
+.me-figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 18px; margin-top: 20px; } .me-figs dt { font-size: 13px; color: var(--text-2); } .me-figs dd { font-size: 22px; line-height: 29px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; } .me-figs dd.me-sub { font-size: 12.5px; line-height: 18px; font-weight: 400; letter-spacing: 0; color: var(--text-muted); }
+.me-sheet ol { margin-top: 6px; padding-left: 18px; list-style: decimal; font-size: 13.5px; line-height: 25px; color: var(--text-2); }
+.me-none b { font-size: 17px; font-weight: 600; } .me-none p { margin-top: 8px; max-width: 56ch; font-size: 13.5px; line-height: 21px; color: var(--text-2); }
+@media (max-width: 640px) { .me-back { padding: 10px; } .me-sheet { padding: 18px 16px; } .me-figs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dark .me-head i { background: #fff; border-radius: 8px; padding: 5px 9px; }

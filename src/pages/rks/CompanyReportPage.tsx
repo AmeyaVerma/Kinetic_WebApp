@@ -40,9 +40,10 @@ import { closedIn, closedProfit } from '../../lib/mdHomeKl'
  */
 const ReportTabs = lazy(() => import('./ReportTabs').then((m) => ({ default: m.ReportTabs })))
 const REP: Record<RepTab, string> = { lines: 'Line statistics', lanes: 'Lane statistics', map: 'Trade lane map', turn: 'Turnaround', free: 'Free days and detention' }
+const MonthEndTab = lazy(() => import('./MonthEndTab').then((m) => ({ default: m.MonthEndTab })))
 const MisTab = lazy(() => import('../../components/reports/mis/MisTab').then((m) => ({ default: m.MisTab })))
-type Tab = 'all' | 'mis' | 'ships' | 'money' | 'funds' | 'profit' | 'bldo' | 'month' | 'boxes' | RepTab
-const TABS: { id: Tab; label: string }[] = [{ id: 'all', label: 'Overview' }, { id: 'mis', label: 'MIS' }, { id: 'ships', label: 'Shipments' }, { id: 'lines', label: 'Lines' }, { id: 'lanes', label: 'Lanes' }, { id: 'map', label: 'Map' }, { id: 'turn', label: 'Turnaround' }, { id: 'free', label: 'Free days' }, { id: 'money', label: 'Money' }, { id: 'funds', label: 'Funds' }, { id: 'profit', label: 'Profit' }, { id: 'bldo', label: 'BL and DO' }, { id: 'month', label: 'Month' }, { id: 'boxes', label: 'Containers' }]
+type Tab = 'all' | 'mis' | 'md' | 'ships' | 'money' | 'funds' | 'profit' | 'bldo' | 'month' | 'boxes' | RepTab
+const TABS: { id: Tab; label: string }[] = [{ id: 'all', label: 'Overview' }, { id: 'mis', label: 'MIS' }, { id: 'md', label: 'MD report' }, { id: 'ships', label: 'Shipments' }, { id: 'lines', label: 'Lines' }, { id: 'lanes', label: 'Lanes' }, { id: 'map', label: 'Map' }, { id: 'turn', label: 'Turnaround' }, { id: 'free', label: 'Free days' }, { id: 'money', label: 'Money' }, { id: 'funds', label: 'Funds' }, { id: 'profit', label: 'Profit' }, { id: 'bldo', label: 'BL and DO' }, { id: 'month', label: 'Month' }, { id: 'boxes', label: 'Containers' }]
 const day = (d: string | null | undefined) => (d ? fmtDay(d) : '—')
 const link = 'font-semibold text-link hover:underline'
 const muted = 'text-[12.5px] text-text-muted'
@@ -437,6 +438,8 @@ export function CompanyReportPage() {
   const tabRowEl = <div ref={tabRow}><Tabs tabs={TABS} value={tab} onChange={pick} /></div>
   // the MIS has a hero of its own (the month and what is left), so the page's title and figures give way to it
   if (tab === 'mis' && r) return <div className="ops space-y-3.5" data-testid="mis-tab">{tabRowEl}{safe(<Suspense fallback={<Card><div className="p-5" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div></Card>}><MisTab r={r} sp={sp} set={set} /></Suspense>)}</div>
+  // January change 41: read from what was kept on the 1st, so nothing of the day's report is waited for
+  if (tab === 'md') return <OpsPage title="Month-end MD report" sub="The whole month as one PDF, ready on the 1st">{tabRowEl}{safe(<Suspense fallback={<Card><div className="p-5" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div></Card>}><MonthEndTab /></Suspense>)}</OpsPage>
   // January changes 26 to 31 and 36: a period of their own, and nothing of the day's report is waited for
   if (tab in REP) { const t = tab as RepTab; return <OpsPage title="Company report" sub={`${REP[t]} · ${t === 'free' ? `As on ${fmtDay(todayIso())}` : spanLine(span)}`}>
     {t !== 'free' && <InHero><SpanPicker span={span} onPick={setSpan} /></InHero>}

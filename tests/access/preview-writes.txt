@@ -197,6 +197,7 @@ mark_booking_test
 mark_quotation_lost
 mark_vendor_bill_paid
 master_delete
+md_report_make
 merge_master_addition
 merge_parties
 mfa_make_backup_codes
