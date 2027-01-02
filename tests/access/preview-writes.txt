@@ -396,6 +396,7 @@ staff_kyc_decide
 staff_portal_reply
 statement_create
 submit_quotation
+targets_save
 tds_letter_check
 tick_ff_step
 timeline_add

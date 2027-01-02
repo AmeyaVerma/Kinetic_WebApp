@@ -2,6 +2,12 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Targets and Concentration
+Built in Kin/Rks Dev (`kr/169`). January changes 37 and 38, RKS and Kinetic, Admins only. Goes live after `kr/168`.
+- **169** Targets, opened from Profit: how far TEUs, closed freight profit and invoices raised are against the target of the month, the quarter or the financial year, and a TEU target per customer. An Admin types them. Concentration: the share of each customer in TEUs and in closed freight profit, and of each line and agent in TEUs, with a sentence on top when one name carries more than half.
+**Live steps:** SQL 4092, then the website.
+**Roll back:** revert the merge, then `4092_undo.sql` (the targets typed are kept).
+
 ## (waiting for approval) Company report: lines, lanes, map, turnaround, free days
 Built in Kin/Rks Dev (`kr/168`). January changes 26 to 31 and 36, RKS and Kinetic, freight and NVOCC, Admins only. Goes live after `kr/167`.
 - **168** Five new tabs in the Company report. Lines: bookings, TEUs, transit time, roll-overs, delay, buy and margin of each shipping line. Lanes: the same per POL and final destination; a line or lane opens its bookings with their rates. Map: every port with its TEUs and every lane by thickness (TEUs) and colour (margin per TEU), a sketch. Turnaround: days from arrival to closing and to the first Tax Invoice, per customer and per booking, and Outstanding in 0 to 30, 31 to 60 and over 60 days. Free days: containers inside, near and past their free days, with the detention so far where the line's rates are entered. Each table as PDF and Excel. The tabs there were stay.
