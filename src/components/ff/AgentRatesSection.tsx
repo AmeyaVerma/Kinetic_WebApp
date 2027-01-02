@@ -314,10 +314,10 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
       </div>
     </BkCard>
   )
-  if (simple) return <div className="space-y-3" data-testid="simple-rates">{termsAsk}{oneSidedNote}{body}</div>
+  if (simple) return <div className="bk-colours space-y-3" data-testid="simple-rates">{termsAsk}{oneSidedNote}{body}</div>
 
   return (
-    <section className="space-y-3 rounded-card border border-line bg-card p-4">
+    <section className="bk-colours space-y-3 rounded-card border border-line bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-semibold text-heading">Rates card <span className="ml-1 text-[12px] font-normal text-muted">{units}</span></p>
         <div className="flex flex-wrap gap-2">

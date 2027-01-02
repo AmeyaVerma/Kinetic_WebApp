@@ -12,8 +12,6 @@
 .rc-step:not(.sell) { padding: 0 14px; }
 .rc-step.sell { padding: 12px 14px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--bk-accent) 32%, transparent); background: color-mix(in srgb, var(--bk-accent) 6%, transparent); }
 .rc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; } .rc-step.sell .rc-head { font-size: 15px; }
-.rc-head i { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 12px; font-weight: 600; font-style: normal; background: var(--bk-head); color: var(--text-2, var(--bk-text-2)); border: 1px solid var(--bk-border); }
-.rc-step.sell .rc-head i { background: var(--bk-accent); border-color: var(--bk-accent); color: var(--accent-ink, #fff); }
 .rc-three { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; align-items: start; }
 .rc-three > :nth-child(3) { grid-column: 1 / -1; }
 @container (min-width: 480px) { .rc-three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } .rc-three > :nth-child(3) { grid-column: auto; } }

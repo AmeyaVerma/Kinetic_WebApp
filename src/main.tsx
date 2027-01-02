@@ -48,6 +48,7 @@ import './styles/satisfy.css' // ticks, round choices and boxes to type in, all 
 import './styles/white-auth.css' // sign-in pages and company chooser in white with liquid gradient cards (siddharth, 30 Dec); loaded last
 import './styles/touches.css' // the small answers to a press, all three companies (siddharth, 31 Dec; kr/133)
 import './styles/white-erp.css' // the sign-in page's look inside the app, all three companies (siddharth, 31 Dec; kr/130); loaded last
+import './styles/clear-borders.css' // borders that can be seen, RKS and Kinetic (siddharth, 2 Jan; kr/184); loaded last
 import './styles/flow.css' // the liquid that carries one screen into the next (siddharth, 30 Dec; kr/132)
 import App from './App'
 import { installReadablePreview } from './lib/readablePreview'
