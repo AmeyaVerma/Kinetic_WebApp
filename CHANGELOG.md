@@ -9,7 +9,6 @@ Built in the ports task of the rks-erp channel. RKS and Kinetic. Fedrex unchange
 **Live steps:** SQL 4120, the website, then the list is fetched and SQL 4121 (docs/release/claude-project-thread-q0iphj.md).
 **Roll back:** 4121_undo.sql, revert the merge, then 4120_undo.sql.
 
-## (waiting for approval) Kinetic NVOCC: saved local charges on every booking, put into the local or the freight + locals invoice (`kr/183-saved-locals`)
 ## (waiting for approval) Clearer borders, solid sticky headers, no step numbers in Rates (`kr/184`)
 RKS and Kinetic, light and dark. Fedrex unchanged.
 - **Borders:** every box to type in, card, button and table line has a clearer edge, in pop-up panels too. The Rates panel opened from the Bookings list had lost its tint and the edges of Final sell, Buy and Payable to line.
