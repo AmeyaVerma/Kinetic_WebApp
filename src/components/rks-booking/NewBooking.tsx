@@ -1,3 +1,4 @@
+import '../rates/rates.css'
 import { useStack } from '../ui/useTouches'
 import { callMissing } from '../../lib/touches'
 import { OldFormNote, checkVersion } from '../../lib/appVersion'
@@ -641,7 +642,9 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
         <>
           <div className="overflow-x-auto">
           <table className="min-w-[46rem] bk-table">
-            <thead><tr><th>Type</th><th className="text-right">Qty</th><th className="text-right">Ocean freight (USD)</th><th className="text-right">Incentive (USD)</th><th className="text-right">Final sell (USD)</th><th className="text-right">Buy (USD)</th><th className="text-right">{rebHead} (USD)</th><th className="text-right">Payable to line (USD)</th></tr></thead>
+            <thead>
+              <tr className="rc-over" data-testid="new-rate-steps"><th colSpan={2} /><th colSpan={3} className="sell"><b>1. Sell</b>{rows.some((r) => !optNum(r.sell)) && <span className="bk-chip bk-chip-customs ml-2">Put this in first</span>}</th><th colSpan={3}><b>2. Buy</b></th></tr>
+              <tr><th>Type</th><th className="text-right">Qty</th><th className="rc-sell text-right">Ocean freight (USD)</th><th className="rc-sell text-right">Incentive (USD)</th><th className="rc-sell text-right">Final sell (USD)</th><th className="text-right">Buy (USD)</th><th className="text-right">{rebHead} (USD)</th><th className="text-right">Payable to line (USD)</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.type}>
@@ -649,11 +652,11 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
                   <td className="bk-mono text-right">{qty(r.type)}</td>
                   {RATE_KEYS.map((k) => (
                     <Fragment key={k}>
-                      <td className="w-[15%]">
+                      <td className={`w-[15%] ${k === 'sell' || k === 'incentive' ? 'rc-sell' : ''}`}>
                         <input className={`bk-input bk-mono text-right ${AMT[k]}`} inputMode="decimal" aria-label={`${RATE_NAME[k]} per ${r.type}`} value={r[k] ?? ''} onChange={(e) => upd(r.type, k, e.target.value)} />
                         {belowZero(r[k]) && <p className="bk-danger mt-1 text-right text-[10px]" role="alert">Not below zero</p>}
                       </td>
-                      {k === 'incentive' && <td className={`bk-mono text-right ${AMT.sell}`}>{sellOf(r) === null ? '–' : usd(sellOf(r)!)}
+                      {k === 'incentive' && <td className={`rc-sell bk-mono text-right ${AMT.sell}`}>{sellOf(r) === null ? '–' : usd(sellOf(r)!)}
                         {lossPerBox(sellOf(r), optNum(r.buy), optNum(r.incentive)) !== null && <p className="bk-amber mt-1 text-right text-[11px] font-semibold" style={{ whiteSpace: 'nowrap' }} role="status">{usd(lossPerBox(sellOf(r), optNum(r.buy), optNum(r.incentive)))} loss each</p>}</td>}
                       {k === 'rebate' && <td className={`bk-mono text-right ${AMT.paid}`}>{paidOf(r) === null ? '–' : usd(paidOf(r)!)}</td>}
                     </Fragment>

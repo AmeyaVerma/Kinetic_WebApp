@@ -2,6 +2,12 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Rates: Sell first
+Built in Kin/Rks Dev (`kr/180`). RKS, Kinetic freight and Kinetic NVOCC. Goes live after `kr/179`.
+- **180** The Rates card has three parts in the order they are put in: 1 Sell (Ocean freight, Incentive, Final sell) in its own block with "Put this in first" until the ocean freight is in, 2 Buy, then Profit. New booking's rates show the same order. No figure or formula changes.
+**Live steps:** the website only.
+**Roll back:** revert the merge.
+
 ## (waiting for approval) ODeX HBL Excel: every detail from the HBL
 Built in Kin/Rks Dev (`kr/179`). RKS and Kinetic, import freight.
 - **179** IEC, GST, PAN and mail of the consignee and the PAN of the notify party are taken from the HBL wherever it prints them. ODeX's template is unchanged. What the HBL does not print stays empty and is named.
