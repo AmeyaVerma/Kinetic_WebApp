@@ -210,8 +210,13 @@ export function sheetOf(read: BlRead, b: BookingPart, ports: PortRow[]): Sheet {
   put('cnr', partyOf(on.cnr)); put('cne', partyOf(whole(on.cne, text))); put('ntf', partyOf(whole(same ? on.cne : on.ntf, text)))
   // the same firm in both boxes: what one prints counts for the other
   if (head['ntf.name'] && head['ntf.name'] === head['cne.name']) for (const [a, b] of [['ntf', 'cne'], ['cne', 'ntf']]) for (const k of ['iec', 'gst', 'pan', 'email', 'statecode', 'city', 'zip']) if (!head[`${a}.${k}`] && head[`${b}.${k}`]) head[`${a}.${k}`] = head[`${b}.${k}`]
+  // made out to a bank or to order: the importer is the notify party, and its numbers fill the consignee's columns (siddharth, 2 Jan)
+  if (/^TO (THE )?ORDER|\bBANK\b/i.test(head['cne.name'] ?? '')) {
+    const took = (['iec', 'gst', 'pan', 'email'] as const).filter((k) => !head[`cne.${k}`] && head[`ntf.${k}`])
+    for (const k of took) head[`cne.${k}`] = head[`ntf.${k}`]
+    notes.push(took.length ? `The HBL is made to order or to a bank. The consignee's ${took.map((k) => (k === 'email' ? 'email' : k.toUpperCase())).join(', ')} ${took.length > 1 ? 'are' : 'is'} the importer's, from the notify party.` : 'The HBL is made to order or to a bank, and prints no IEC, GST or PAN for the importer either. Type them in.')
+  }
   for (const k of ['iec', 'gst', 'email']) delete head[`ntf.${k}`] // the sheet has no box for them
-  if (/^TO (THE )?ORDER|\bBANK\b/i.test(head['cne.name'] ?? '')) notes.push('The HBL is made to order or to a bank, so its consignee box has no IEC, GST or PAN. Take them from the importer, or ask ODeX what they want for an order BL.')
 
   const mbl = (b.mblNo ?? '').trim()
   Object.assign(head, { mbl, mbldate: b.mblDate?.slice(0, 10) ?? '', hbl: (read.bl_no ?? b.hblNo ?? '').trim(), hbldate: (read.bl_date ?? b.hblDate ?? '').slice(0, 10), nature: NATURE[0][0], status: /LCL/i.test(b.mode ?? '') ? 'LCL' : 'FCL' })

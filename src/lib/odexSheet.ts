@@ -21,7 +21,7 @@ export async function loadOdex(ffId: string): Promise<OdexBooking> {
   const read = checks.find((x) => x.slot === 'HBL')?.read
   if (!read) return { sheet: null, typed, why: 'Upload the HBL first. The sheet is filled from it.' }
   const b = s.data as Record<string, string | null>
-  const sheet = sheetOf(read, { mblNo: b.mbl_no, mblDate: b.mbl_date, hblNo: b.hbl_no, hblDate: b.hbl_date, pol: b.port_of_loading || b.origin, pod: b.destination, fpod: b.fpod, mode: b.mode,
+  const sheet = sheetOf(read, { mblNo: b.mbl_no, mblDate: b.mbl_date || (checks.find((x) => x.slot === 'MBL')?.read?.bl_date ?? null), hblNo: b.hbl_no, hblDate: b.hbl_date, pol: b.port_of_loading || b.origin, pod: b.destination, fpod: b.fpod, mode: b.mode,
     boxes: ((c.data as { container_no: string | null }[] | null) ?? []).map((x) => shownNo(x.container_no)) }, (p.data as PortRow[] | null) ?? [])
   return sheet.boxes.length ? { sheet, typed, why: null } : { sheet: null, typed, why: 'No container could be read on the HBL. Check it under BL check, or upload a clearer copy.' }
 }

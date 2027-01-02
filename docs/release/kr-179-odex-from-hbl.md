@@ -8,7 +8,7 @@ ODeX's template is unchanged.
 None.
 
 ## Rules
-Nothing is guessed: what the HBL does not print stays empty and is named in the window. The delivery agent's numbers are never taken. When the HBL is made to order of a bank, the consignee's IEC, GST and PAN stay empty and a note says so.
+Nothing is guessed: what the HBL does not print stays empty and is named in the window. The delivery agent's numbers are never taken. When the HBL is made to order or to a bank, the consignee's IEC, GST, PAN and email are the importer's, from the notify party, and a note says so (siddharth, 2 Jan). An MBL date missing on the booking is taken from the uploaded MBL.
 
 ## Order
 After kr/177. Website only.
