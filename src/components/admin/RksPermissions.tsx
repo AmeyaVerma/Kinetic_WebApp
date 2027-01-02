@@ -145,8 +145,8 @@ export function RksPermissions({ view = 'ticks' }: { view?: 'ticks' | 'overview'
 function PersonTicks({ person, colleagues }: { person: PermPerson; colleagues: PermPerson[] }) {
   const admin = isAdminRole(person.role)
   const { rows, err, reload } = usePersonTicks(admin ? null : person.user_id)
-  const [q, setQ] = useState('')
-  const [only, setOnly] = useState<'all' | 'money'>('all')
+  const [q, setQ] = useBackState('permissions.q', '')
+  const [only, setOnly] = useBackState<'all' | 'money'>('permissions.only', 'all')
   const tags = useItemTags()
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)

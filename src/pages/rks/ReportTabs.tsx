@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
-import { stepsBackTo } from '../../lib/backState'
+import { BackStep } from '../../components/ui/BackLink'
 import { dayWord, inR, us, type CompanyFigures, type Span } from '../../lib/companyFigures'
 import { averages, BAND_WORD, bandOf, closingTurns, daysWord, exposure, freeRows, freeState, invoiceTurns, lanesOf, leftWord, linesOf, mean, NEAR, sideWord, turnsBy, type Avg, type Band, type FreeBox, type FreeRow, type Lane, type RepData, type Stat, type Turn, type TurnBy } from '../../lib/reportFigures'
 import { dotWords, sketchOf } from '../../lib/tradeMap'
@@ -90,7 +89,7 @@ function Lanes({ d, x, span, link, pick }: P) {
 
 /** One line or lane: its figures, and every booking of the period with its rates. */
 function One({ s, what, x, span, back }: { s: Stat | null; what: 'line' | 'lane'; x: Got; span: Span; back: string }) {
-  const go = useNavigate(), [from] = useState(() => stepsBackTo('/company') === 1), by = useMemo(() => new Map(x.rep.rows.map((r) => [r.id, r])), [x])
+  const by = useMemo(() => new Map(x.rep.rows.map((r) => [r.id, r])), [x])
   const list = useMemo(() => (s?.rows ?? []).map((b) => { const r = by.get(b.id), rates = x.board.rows.filter((q) => q.id === b.id); return { b, r, a: averages(rates, x.board.usd) } }).sort((p, q) => (q.r?.eta ?? '9').localeCompare(p.r?.eta ?? '9') || q.b.ref.localeCompare(p.b.ref)), [s, by, x])
   type R = (typeof list)[0]
   const cols: Col<R>[] = [{ head: 'Booking', v: (r) => r.b.ref, strong: true }, { head: 'Customer', v: (r) => r.b.customer || null, wrap: true }, what === 'line' ? { head: 'Lane', v: (r) => laneOf(r.b as unknown as RateRow), wrap: true } : { head: 'Line', v: (r) => lineName(r.b as unknown as RateRow) || null },
@@ -98,7 +97,7 @@ function One({ s, what, x, span, back }: { s: Stat | null; what: 'line' | 'lane'
     { head: 'ETA / arrived', v: (r) => r.r?.ata ?? r.r?.eta ?? null, file: (r) => { const v = r.r?.ata ?? r.r?.eta; return v ? dayWord(v) : '' }, show: (r) => (r.r?.ata ? <span title="Actual arrival">{dayWord(r.r.ata)} ✓</span> : day(r.r?.eta ?? null)) },
     { head: 'Final sell', num: true, sum: false, v: (r) => whole(r.a.sell), fmt: num }, { head: 'Incentive', num: true, sum: false, v: (r) => (r.a.sell === null || r.a.ocean === null || r.a.sell === r.a.ocean ? null : whole(r.a.sell - r.a.ocean)), fmt: num }, { head: 'Buy', num: true, sum: false, v: (r) => whole(r.a.buy), fmt: num }, { head: 'Margin', num: true, sum: false, v: (r) => whole(r.a.margin), fmt: num, tone: (n) => TONE[bandOf(n)] }]
   return <>
-    <div className="flex flex-wrap items-center gap-3"><Link to={back} className="ops-btn no-underline" data-testid="report-back" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button || !from) return; e.preventDefault(); go(-1) }}><ArrowLeft size={15} aria-hidden="true" /> Back</Link><h2 className="text-[20px] font-semibold text-text">{s?.name ?? (what === 'line' ? 'Line' : 'Lane')}</h2></div>
+    <div className="flex flex-wrap items-center gap-3"><BackStep to={back} name="Company report" testId="report-back" /><h2 className="text-[20px] font-semibold text-text">{s?.name ?? (what === 'line' ? 'Line' : 'Lane')}</h2></div>
     {!s ? <p className="cs-note warn">No booking of this {what} in {spanLine(span)}. Choose another period.</p> : <>
       <div className="cf-row cf-4"><FigCard label="TEUs" value={num(s.teu)} sub={plural(s.n, 'booking')} /><FigCard label="Avg. margin per TEU" value={s.margin === null ? null : us(s.margin)} blank="No rates" tone={TONE[bandOf(s.margin)]} sub={s.rated ? `on ${s.rated} TEUs with sell and buy` : undefined} />
         <FigCard label="Avg. transit time" value={s.transit === null ? null : daysWord(s.transit)} blank="None arrived yet" sub={s.arrived ? `on ${plural(s.arrived, 'arrived booking')}${s.byEta ? `, ${s.byEta} by ETA` : ''}` : undefined} /><FigCard label="Roll-overs" value={s.rolls} sub={s.delay === null ? 'no delay recorded' : `avg. delay ${daysWord(s.delay)} on ${plural(s.delayed, 'booking')}`} /></div>

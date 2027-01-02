@@ -1,5 +1,6 @@
 import { SealsPage } from './SealsPage'
-import { lazy, useState } from 'react'
+import { lazy } from 'react'
+import { useBackState } from '../../lib/backState'
 import { useSearchParams } from 'react-router-dom'
 import { MergedTabs } from '../../components/layout/MergedTabs'
 import { Guard } from '../../components/layout/RouteGuard'
@@ -48,7 +49,7 @@ export function FreeDaysMrPage() {
 function KlMnrTracking({ nvocc, freight }: { nvocc: boolean; freight: boolean }) {
   // sweep item 3: the freight Home cards open this list on Freight jobs (?which=freight) with their filter (?f=soon or ?f=over)
   const [params] = useSearchParams()
-  const [which, setWhich] = useState<'nvocc' | 'freight'>(nvocc && !(freight && params.get('which') === 'freight') ? 'nvocc' : 'freight')
+  const [which, setWhich] = useBackState<'nvocc' | 'freight'>('mnr-tracking.which', nvocc && !(freight && params.get('which') === 'freight') ? 'nvocc' : 'freight')
   return (
     <div className="space-y-3">
       {nvocc && freight && (

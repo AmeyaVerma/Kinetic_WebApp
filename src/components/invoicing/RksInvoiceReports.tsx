@@ -95,7 +95,7 @@ export function RksInvoiceReports() {
   const [err11, setErr11] = useState('')
   // Ameya (19 Dec): the report shown stays in the address (?iview=), so a reload keeps it
   const [view, setView] = useUrlParam<View>('iview', 'status', (v) => ['outstanding', 'received', 'tds', 'mix', 'nopay'].includes(v))
-  const [party, setParty] = useState('')
+  const [party, setParty] = useBackState('rks-invoice-reports.party', '')
   const [pol, setPol] = useBackState('rks-invoice-reports.pol', '')
   const [pod, setPod] = useBackState('rks-invoice-reports.pod', '')
   const [status, setStatus] = useBackState<(typeof STATUSES)[number]>('inv-reports.status', 'Unpaid')

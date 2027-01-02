@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
-import { stepsBackTo } from '../../lib/backState'
+import { BackStep } from '../../components/ui/BackLink'
 import { isKineticCompany, isRksCompany } from '../../lib/company'
 import { dayWord, readFrom, rs, rsShort, type CompanyFigures, type FInvoice, type FReceipt, type Figures, type Span } from '../../lib/companyFigures'
 import { fundsOf, type FundWeek } from '../../lib/companyFunds'
@@ -59,18 +58,13 @@ function Page() {
   const title = view ? TITLE[view] : tab === 'funds' ? 'Funds and cash position' : tab === 'ageing' ? 'Outstanding ageing' : 'Money'
   return <OpsPage title={title} sub={view ? (asOn ? `As on ${dayWord(todayIso())}` : spanLine(span)) : tab === 'funds' ? 'How much to arrange, and when' : tab === 'ageing' ? `As on ${dayWord(todayIso())}` : `What came in and what is Outstanding · ${spanLine(span)}`}>
     <InHero><div className="flex flex-wrap items-center gap-3">
-      {view ? <Back to={link()} /> : <div role="group" aria-label="Money" className="oex-tabs">{TABS.map((t) => <Link key={t.key} className="oex-tab inline-flex items-center no-underline" aria-current={t.key === tab ? 'page' : undefined} aria-pressed={t.key === tab} role="button" to={link({ tab: t.key === 'main' ? null : t.key })}>{t.label}</Link>)}</div>}
+      {view ? <BackStep to={link()} name="Money" testId="money-back" /> : <div role="group" aria-label="Money" className="oex-tabs">{TABS.map((t) => <Link key={t.key} className="oex-tab inline-flex items-center no-underline" aria-current={t.key === tab ? 'page' : undefined} aria-pressed={t.key === tab} role="button" to={link({ tab: t.key === 'main' ? null : t.key })}>{t.label}</Link>)}</div>}
       {!asOn && <SpanPicker span={span} onPick={set} />}
     </div></InHero>
     {tab === 'funds' && !view ? <FundsTab /> : m === null || d === null ? <p className="ops-err" role="alert">The figures could not be read just now. Reload to try again.</p>
       : !m || !d ? <Card><div className="space-y-3 p-5" aria-busy="true">{[0, 1, 2, 3].map((i) => <span key={i} className="shimmer block h-10 rounded-chip" />)}</div></Card>
         : <div className="space-y-4" data-testid={`money-${view ?? tab}`}>{tab === 'ageing' && !view ? <AgeingTab m={m} /> : view ? <List view={view} d={d} f={at(span)} m={m} span={span} /> : <Main d={d} f={at(span)} m={m} span={span} link={link} />}</div>}
   </OpsPage>
-}
-/** Back to where the list was opened from, as it was left. */
-function Back({ to }: { to: string }) {
-  const go = useNavigate(), [home] = useState(() => stepsBackTo('/home') === 1)
-  return <Link to={home ? '/home' : to} className="ops-btn no-underline" data-testid="money-back" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; if (home || stepsBackTo('/money') === 1) { e.preventDefault(); go(-1) } }}><ArrowLeft size={15} aria-hidden="true" /> Back to {home ? 'Home' : 'Money'}</Link>
 }
 
 /** what waits for this person: undefined = loading, null = not known */

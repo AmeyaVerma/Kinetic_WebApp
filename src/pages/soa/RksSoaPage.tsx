@@ -1,6 +1,7 @@
 import { HistoryFold } from '../../components/admin/HistoryFold'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { BackLink } from '../../components/ui/BackLink'
 import { supabase } from '../../lib/supabaseClient'
 import { askWhy, hideRecord, hidingOn, RemovedFold } from '../../lib/removed'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -107,7 +108,7 @@ export function RksSoaPage() {
 
   return (
     <div className="space-y-5" data-testid="rks-soa">
-      <div className="flex flex-wrap gap-x-5 gap-y-1"><Link to={`/soa?party=${agentId}`} className="inline-block text-[13px] font-medium text-link hover:underline">← All agents</Link>{nvocc && <Link to="/soa/nvocc" className="inline-block text-[13px] font-medium text-link hover:underline">NVOCC agent settlement</Link>}</div>
+      <div className="flex flex-wrap gap-x-5 gap-y-1"><BackLink to={`/soa?party=${agentId}`} className="inline-block text-[13px] font-medium text-link hover:underline">← All agents</BackLink>{nvocc && <Link to="/soa/nvocc" className="inline-block text-[13px] font-medium text-link hover:underline">NVOCC agent settlement</Link>}</div>
       <PageHeader title={`SOA · ${s.agent.name} · ${title}`} tag={<><AdminTag /><StepChip step={step} /></>}
         subtitle={<>By booking date{m?.approved_by && !editable ? ` · approved by ${m.approved_by} on ${fmtDate(m.approved_at)}` : ''}{m?.sent_at ? ` · sent by ${m.sent_by ?? 'an Admin'} on ${fmtDate(m.sent_at)}` : ''}</>}
         actions={<><CopyButtons label="Our copy" onPick={ours} /><CopyButtons label="Agent's copy" title="Without buy, sell or margin" onPick={theirs} />{main}</>} />

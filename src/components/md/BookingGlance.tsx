@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { markGlance } from '../../lib/backState'
 import { ArrowLeft } from 'lucide-react'
+import { BackLink } from '../ui/BackLink'
 import { supabase } from '../../lib/supabaseClient'
 import { daysBetween, STAGE_WORD, type Ship } from '../../lib/companyReport'
 import { glanceOf, mixOfShip } from '../../lib/mdHome'
@@ -55,10 +57,10 @@ export function BookingGlance() {
   const lost = report !== undefined && !ship
   useEffect(() => { if (!lost) return; let on = true; void loadBookings().then((l) => { if (on) setOther(l.find((b) => b.id === id || b.ref === id) ?? null) }, () => { if (on) setOther(null) }); return () => { on = false } }, [lost, id])
 
-  const back = () => { if ((window.history.state as { idx?: number } | null)?.idx) nav(-1); else nav('/freight') }
+  useEffect(() => markGlance(), [sp]) // its own page for Back, beside the full booking at the same address
   const closeRelease = useCallback(() => setRelease(false), []), readAgain = useCallback(() => setAgain((n) => n + 1), [])
   const full = (ref: string) => <Link className="ops-btn no-underline" to={`/freight/${encodeURIComponent(ref)}?full=1`} data-testid="open-full">Open full booking</Link>
-  const back1 = <button type="button" className="ops-btn" onClick={back}><ArrowLeft size={15} aria-hidden="true" />Back</button>
+  const back1 = <BackLink to="/freight" className="ops-btn no-underline" data-testid="glance-back"><ArrowLeft size={15} aria-hidden="true" />Bookings</BackLink>
   const actions = <div className="flex flex-wrap gap-2">{back1}{ship ? full(ship.ref) : other && !retiredMark(other.holdReason) ? full(other.ref) : null}</div>
 
   if (!ship) return (

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
-import { stepsBackTo } from '../../lib/backState'
+import { BackStep } from '../../components/ui/BackLink'
 import { isKineticCompany, isRksCompany } from '../../lib/company'
 import { dayWord, inR, linkNames, perTeu, readFrom, rs, rsShort, us, ymWords, partsOf, type CompanyFigures, type FBooking, type Span } from '../../lib/companyFigures'
 import { ckey, closedPer, creditOf, customersIn, daysWord, droppingOf, lostIn, monthsOf, names, pct, windowOf, type CreditRow, type CustomerData, type CustomerRow, type Incentive, type LostRow, type OwedDoc } from '../../lib/customerFigures'
@@ -64,7 +63,7 @@ function Page() {
   const linked = !!who && /^[0-9a-f-]{36}$/.test(who)
   return <OpsPage title={title} sub={view === 'credit' && !who ? 'What each customer is allowed, against what they do' : view === 'lost' && !who ? 'Which enquiries we lost, at what rate and why' : spanLine(span)}>
     <InHero><div className="flex flex-wrap items-center gap-3">
-      {(who || view !== 'main') && <Back key={`${view}|${who}`} to={link()} />}{(who || view !== 'credit') && <SpanPicker span={span} onPick={set} />}
+      {(who || view !== 'main') && <BackStep to={link()} name="Customers" testId="customers-back" />}{(who || view !== 'credit') && <SpanPicker span={span} onPick={set} />}
       {who && <span className="flex flex-wrap gap-2"><Link className="ops-btn no-underline" to={`/profit${query({ view: 'bookings', by: 'customer', key: who })}`}>Open bookings</Link>{linked && <Link className="ops-btn no-underline" to={`/customers/${who}`}>Details and papers</Link>}
         <Link className="ops-btn ops-btn-primary no-underline" to={`/rates?view=quote&customer=${encodeURIComponent(who)}`} data-testid="quote-this">Quote this customer</Link></span>}
       {!who && view === 'main' && <span className="flex flex-wrap gap-2"><Link className="ops-btn no-underline" to={link({ view: 'credit' })} data-testid="open-credit">Credit limit and days</Link><Link className="ops-btn no-underline" to={link({ view: 'lost' })} data-testid="open-lost">Lost enquiries</Link><Link className="ops-btn no-underline" to="/customers?list=parties" data-testid="open-parties">All parties</Link></span>}
@@ -74,10 +73,6 @@ function Page() {
       : !d || !c ? <Card><div className="space-y-3 p-5" aria-busy="true">{[0, 1, 2, 3].map((i) => <span key={i} className="shimmer block h-10 rounded-chip" />)}</div></Card>
         : <div className="space-y-4" data-testid={`customers-view-${who ? 'one' : view}`}>{who ? <Scorecard who={who} name={name!} d={d} c={c} span={span} /> : view === 'credit' ? <Credit c={c} link={link} again={read} /> : view === 'lost' ? <Lost c={c} span={span} link={link} again={read} /> : <Main d={d} c={c} span={span} link={link} />}</div>}
   </OpsPage>
-}
-function Back({ to }: { to: string }) {
-  const go = useNavigate(), [from] = useState(() => ([[PATH, 'Customers'], ['/home', 'Home'], ['/profit', 'Profit'], ['/company', 'Company report']] as const).find(([p]) => stepsBackTo(p) === 1))
-  return <Link to={to} className="ops-btn no-underline" data-testid="customers-back" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button || !from) return; e.preventDefault(); go(-1) }}><ArrowLeft size={15} aria-hidden="true" /> Back to {from?.[1] ?? 'Customers'}</Link>
 }
 
 type Link1 = (more?: Record<string, string | null>) => string

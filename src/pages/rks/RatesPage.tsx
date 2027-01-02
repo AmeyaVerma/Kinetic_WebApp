@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { ArrowLeft, Copy, Lock } from 'lucide-react'
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Copy, Lock } from 'lucide-react'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
-import { stepsBackTo } from '../../lib/backState'
+import { BackStep } from '../../components/ui/BackLink'
 import { isKineticCompany, isRksCompany } from '../../lib/company'
 import { dayWord, tight } from '../../lib/companyFigures'
 import { useShowAll } from '../../lib/exportAll'
@@ -56,15 +56,11 @@ function Page() {
   const set = (k: keyof Pick3, v: string) => setSp((p) => { const q = new URLSearchParams(p), name = k === 'cust' ? 'customer' : k; if (v) q.set(name, v); else q.delete(name); return q }, { replace: true, preventScrollReset: true })
   const link = (v: View) => { const q = new URLSearchParams(); if (v !== 'main') q.set('view', v); if (v !== 'missing') { if (pick.pol) q.set('pol', pick.pol); if (pick.pod) q.set('pod', pick.pod); if (pick.cust) q.set('customer', pick.cust) } return `/rates${q.size ? `?${q}` : ''}` }
   return <OpsPage title={TITLE[view]} sub={SUB[view]}>
-    {view !== 'main' && <InHero><div className="flex"><Back /></div></InHero>}
+    {view !== 'main' && <InHero><div className="flex"><BackStep to="/rates" name="Rates" testId="rates-back" /></div></InHero>}
     {d === null ? <p className="ops-err" role="alert">The rates could not be read just now. Reload to try again.</p>
       : !d ? <Card><div className="space-y-3 p-5" aria-busy="true">{[0, 1, 2, 3].map((i) => <span key={i} className="shimmer block h-10 rounded-chip" />)}</div></Card>
         : <div className="space-y-4" data-testid={`rates-view-${view}`}>{view === 'missing' ? <Missing d={d} read={read} /> : view === 'quote' ? <Helper d={d} pick={pick} set={set} read={read} /> : <Main d={d} pick={pick} set={set} link={link} />}</div>}
   </OpsPage>
-}
-function Back() {
-  const go = useNavigate(), [from] = useState(() => ([['/rates', 'Rates'], ['/home', 'Home'], ['/profit', 'Profit'], ['/company', 'Company report']] as const).find(([p]) => stepsBackTo(p) === 1))
-  return <Link to={from?.[0] ?? '/rates'} className="ops-btn no-underline" data-testid="rates-back" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button || !from) return; e.preventDefault(); go(-1) }}><ArrowLeft size={15} aria-hidden="true" /> Back to {from?.[1] ?? 'Rates'}</Link>
 }
 
 type SetPick = (k: keyof Pick3, v: string) => void

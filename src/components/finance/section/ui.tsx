@@ -19,6 +19,7 @@ import { NV_PROFIT_RULE, PROFIT_RULE } from '../../../lib/profitWords'
 import { useCompanyKind } from '../../../lib/company'
 import { isFx } from './fxFinance'
 import { ExportBar } from '../../cfs/ui'
+import { useBackState } from '../../../lib/backState'
 
 /* ── Loading a feed ──────────────────────────────────────────────────────────── */
 
@@ -250,7 +251,7 @@ export function FinTable<R>({ title, subtitle, cols, rows, total, empty = 'Nothi
   toolbar?: ReactNode
   initialSort?: { col: string; desc: boolean }
 }) {
-  const [sort, setSort] = useState(initialSort ?? { col: cols.find((c) => c.num)?.key ?? cols[0].key, desc: true })
+  const [sort, setSort] = useBackState(`fin-table.${cols.map((c) => c.key).join()}`, initialSort ?? { col: cols.find((c) => c.num)?.key ?? cols[0].key, desc: true })
   const [all, setAll] = useShowAll()
   const sorted = useMemo(() => {
     const c = cols.find((x) => x.key === sort.col)

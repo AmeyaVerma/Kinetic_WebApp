@@ -45,7 +45,7 @@ export function NvoccReports() {
     { key: 'mnr', label: 'M&R stages' },
     ...(admin ? [{ key: 'money' as Sub, label: 'Money this month', admin: true }, { key: 'earn' as Sub, label: 'Earnings per box', admin: true }] : []),
   ]
-  const [sub, setSub] = useState<Sub>('volume')
+  const [sub, setSub] = useBackState<Sub>('nvocc-reports.sub', 'volume')
   const shown: Sub = subs.some((s) => s.key === sub) ? sub : 'volume'
   return (
     <div className="space-y-4" data-testid="nvocc-reports">
@@ -97,7 +97,7 @@ function Volume() {
   const fetchParties = useDataStore((s) => s.fetchParties)
   // sweep item 7: the report reads the bookings itself (it used to wait for another page to have read them)
   useEffect(() => { void fetchBookings(); void fetchParties() }, [fetchBookings, fetchParties])
-  const [by, setBy] = useState<'month' | 'lane' | 'customer' | 'agent'>('month')
+  const [by, setBy] = useBackState<'month' | 'lane' | 'customer' | 'agent'>('nvocc-reports.by', 'month')
   const [dir, setDir] = useBackState<'' | 'Export' | 'Import'>('nvocc-reports.dir', '')
   const input = useMemo<VolInput[]>(() => {
     const name = new Map(parties.map((p) => [p.id, p.displayName || p.legalName]))
@@ -276,7 +276,7 @@ function SourceNote({ load }: { load: BoxMovesLoad }) {
 /** Box turn time: days from the box going out (empty pick-up; for an import, stuffing or loading at origin) to its empty return. */
 function TurnTime() {
   const load = useBoxMoves()
-  const [by, setBy] = useState<'port' | 'month' | 'box'>('port')
+  const [by, setBy] = useBackState<'port' | 'month' | 'box'>('nvocc-reports.turn', 'port')
   const rows = useMemo(() => (load && by !== 'box' ? turnTimeBy(load.turns, by) : []), [load, by])
   const turns = useMemo(() => [...(load?.turns ?? [])].sort((a, b) => b.backOn.localeCompare(a.backOn) || a.containerNo.localeCompare(b.containerNo)), [load])
   const avgAll = load && load.turns.length ? Math.round((load.turns.reduce((s, t) => s + t.days, 0) / load.turns.length) * 10) / 10 : null
@@ -351,7 +351,7 @@ function Earnings() {
   const loaded = useDataStore((s) => s.bookingsLoaded)
   const fetchBookings = useDataStore((s) => s.fetchBookings)
   useEffect(() => { void fetchBookings() }, [fetchBookings])
-  const [n, setN] = useState(6)
+  const [n, setN] = useBackState('nvocc-reports.months', 6)
   const months = useMemo(() => lastMonths(n), [n])
   const [money, setMoney] = useState<{ rows: { month: string; currency: string | null; line: string; amount: number | null }[]; missing: boolean; error: string | null } | null>(null)
   useEffect(() => {
@@ -406,7 +406,7 @@ function Earnings() {
 function Rollovers() {
   const [load, setLoad] = useState<Awaited<ReturnType<typeof loadAllRollovers>> | null>(null)
   const [names, setNames] = useState<Map<string, string>>(new Map())
-  const [by, setBy] = useState<'agent' | 'line' | 'port' | 'reason'>('agent')
+  const [by, setBy] = useBackState<'agent' | 'line' | 'port' | 'reason'>('nvocc-reports.roll', 'agent')
   const [group, setGroup] = useBackState<'' | 'Customer' | 'Line/Agent'>('nvocc-reports.group', '')
   useEffect(() => {
     let live = true

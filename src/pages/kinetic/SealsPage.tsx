@@ -9,6 +9,7 @@ import { CsvButton } from '../../components/ui/CsvButton'
 import { fmtDate } from '../../lib/dates'
 import { displayContainerNo } from '../../lib/klDomain'
 import { LOW, loadSealHistory, loadSeals, saveSeals, type SealDepot, type SealEntry, type SealSheet } from '../../lib/klSeals'
+import { useBackState } from '../../lib/backState'
 
 const cls = 'w-full rounded-btn border border-border bg-surface px-3 py-2 text-fs-body text-text'
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
@@ -18,7 +19,7 @@ const state = (d: SealDepot) => (d.seals === null ? { t: 'Not counted yet', v: '
 export function SealsPage() {
   const [sheet, setSheet] = useState<SealSheet | null>(null)
   const [err, setErr] = useState('')
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('seals.q', '')
   const [open, setOpen] = useState<string | null>(null)
   const [edit, setEdit] = useState<{ d: SealDepot; kind: 'count' | 'add' } | null>(null)
   const [msg, setMsg] = useState('')

@@ -1,6 +1,7 @@
 import { useBackState } from '../../lib/backState'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { BackLink } from '../../components/ui/BackLink'
 import { supabase } from '../../lib/supabaseClient'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Card, CardHeader } from '../../components/ui/Card'
@@ -76,7 +77,7 @@ export function SettlementListPage() {
 
   return (
     <div className="space-y-4" data-testid="kl-settlements">
-      <Link to="/soa" className={`inline-block ${link}`}>← SOA and settlement</Link>
+      <BackLink to="/soa" className={`inline-block ${link}`}>← SOA and settlement</BackLink>
       <PageHeader title="Agent SOA" tag={<AdminOnlyTag />} subtitle="One statement per NVOCC agent and month of booking date, worked out from the agreement"
         actions={!missing && <><Button variant="secondary" className={tap} disabled={!list.length} why="There is nothing in the list" onClick={() => void listExcel(list)}>Excel</Button>
           <Button className={tap} onClick={() => setStart(true)}>Start a month</Button></>} />
@@ -221,7 +222,7 @@ export function SettlementDetailPage() {
 
   return (
     <div className="space-y-5" data-testid="kl-settlement">
-      <Link to="/soa/nvocc" className={`inline-block ${link}`}>← All agent SOAs</Link>
+      <BackLink to="/soa/nvocc" className={`inline-block ${link}`}>← All agent SOAs</BackLink>
       <PageHeader title={`SOA · ${agent} · ${title}`} tag={<><AdminOnlyTag /><Chip variant={disputed.length && s.status === 'sent' ? 'hold' : CHIP[s.status]}>{disputed.length && s.status === 'sent' ? 'Disputed' : STATUS_WORD[s.status]}</Chip></>}
         subtitle={<>{s.ref} · by booking date · {s.currency}{s.agreements.length ? ` · agreement ${s.agreements.map((a) => `${a.ref} (${a.port})`).join(', ')}` : ''}{s.sent_at ? ` · sent ${fmtDate(s.sent_at)}` : ''}</>}
         actions={<>{ourOn && <CopyButtons label="Our copy" title="With slot cost and margin. Not for the agent." onPick={(k) => file(k, true)} />}<CopyButtons label="Agent's copy" title="Without slot cost or margin" onPick={(k) => file(k)} />{s.status === 'sent' && <Button variant="secondary" className={tap} disabled={busy || answered} why={answered ? 'The agent has answered a line already' : undefined} onClick={() => setAsk({ kind: 'takeback' })}>Take back</Button>}{main}</>} />

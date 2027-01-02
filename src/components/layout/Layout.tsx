@@ -3,7 +3,7 @@ import { useTabArrows } from '../../lib/tabArrows'
 import { SaleDuePrompt } from '../finance/SaleDuePrompt'
 import { YearLedgerPrompt } from '../yearEnd/YearLedgers'
 import { DoCheckPrompt } from '../ff/DoCheckPrompt'
-import { Suspense, useEffect, useLayoutEffect, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useAccess, moduleOpenByTicks } from '../../lib/access'
 import { PageLoading } from '../ui/Loading'
 import { AccessFailed } from '../ui/LockPage'
@@ -18,7 +18,7 @@ import { UndoBar } from '../ui/UndoBar'
 import { SceneHost } from '../rks-booking/SceneHost'
 import { Navigate, Outlet, useLocation, useNavigationType } from 'react-router-dom'
 import { noteLocation } from '../../lib/arrival'
-import { pageKey, seedEntry, trackEntry } from '../../lib/backState'
+import { keepOnStep, nameStep, pageKey, seedEntry, trackEntry } from '../../lib/backState'
 import { useBackScroll } from '../../lib/backScroll'
 import { NAV_ITEMS, KL_NAV, klActivePath, simpleInvoicingPath } from './nav'
 import { useMdView, useSimpleView } from '../../lib/simpleView'
@@ -75,6 +75,8 @@ export function Layout() {
   const viewKept = (state as { myView?: { kept: Record<string, unknown> } } | null)?.myView?.kept
   const pageAs = pageKey(backScope, pathname, !!viewKept && seedEntry(viewKept, backScope))
   useBackScroll(backScope, navType)
+  const stepWas = useRef(backScope)
+  useEffect(() => { keepOnStep(backScope, stepWas.current); stepWas.current = backScope }, [backScope])
   // full check bug 20: a page the person may not open sends them here with its address, so say why instead of a silent jump
   const bounced = (state as { noAccess?: string } | null)?.noAccess
 
@@ -122,6 +124,7 @@ export function Layout() {
     const label = kind === 'kinetic' ? klHit?.alone ?? klHit?.label : hit ? hit.labelFor?.[kind] ?? hit.label : undefined
     const name = label ?? (kind !== 'fedrex' ? Object.entries(OTHER_TITLES).find(([p]) => pathname === p || pathname.startsWith(p + '/'))?.[1] : undefined)
     document.title = name ? `${companyName ? companyName + ': ' : ''}${name}${tab ? ` · ${tab}` : ''}` : companyName || 'ShippingDesk'
+    nameStep(/^\/(freight|nvocc)\/./.test(pathname) ? 'Booking' : /^\/customers\/./.test(pathname) ? 'Customer' : tab || name || '') // what a Back button calls this page
     if (companyName) { try { localStorage.setItem('sd.companyName', companyName); sessionStorage.setItem(OPEN_COMPANY_KEY, companyName) } catch { /* private mode */ } }
   }, [pathname, search, companyName, kind, rksLook])
   // Signed-out pages (login, reset) carry the product name, never the last company used on this browser

@@ -80,7 +80,7 @@ function LegacyReportsPage() {
     if ((need[tab] && !access.can(need[tab])) || (rksStaff && tab === 'zoho_collections') || (!seesProfit && tab === 'gp')) setTab(firstRksTab)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, access.loaded, firstRksTab, tab, rksStaff, seesProfit])
-  const [months, setMonths] = useState(12)
+  const [months, setMonths] = useBackState('reports.months', 12)
   const [invoices, setInvoices] = useState<R.InvoiceForAgeing[]>([])
   const [loading, setLoading] = useState(true)
 

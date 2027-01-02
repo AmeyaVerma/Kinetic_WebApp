@@ -14,6 +14,7 @@ import { FinStemScope, useFinanceAccess } from './financeAccess'
 import { Form16aPanel } from './Form16aPanel'
 import { FeedNote, FeedView, FinTable, useProfitRule, OpenInZoho, MoneyText, RuleNote, SplitText, moneyRaw, fmtInr, splitLabel, useFeed, type FinCol } from './ui'
 import { useUrlParam } from '../../../lib/useUrlState'
+import { useBackState } from '../../../lib/backState'
 
 /* ── helpers ─────────────────────────────────────────────────────────────────── */
 
@@ -177,7 +178,7 @@ export function BookingProfit() {
 export function Sales() {
   const f = useFinanceFilters()
   const go = useFinanceNav()
-  const [by, setBy] = useState<SalesBy>('customer')
+  const [by, setBy] = useBackState<SalesBy>('fin-sales.by', 'customer')
   const { rule: rks, note } = useProfitRule()
   const rows = useFeed(() => sales(f.query, by), [f.query.company, f.query.from, f.query.to, by])
   const pf = useFeed(() => proformas(f.query), [f.query.company, f.query.from, f.query.to])

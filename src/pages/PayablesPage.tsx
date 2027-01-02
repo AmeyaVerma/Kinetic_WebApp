@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { BackLink } from '../components/ui/BackLink'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Card } from '../components/ui/Card'
 import { FilterChips } from '../components/ui/FilterChips'
@@ -94,7 +95,7 @@ export function PayablesPage({ embedded = false }: { embedded?: boolean } = {}) 
     <div className="space-y-4">
       {embedded
         ? <p className="text-sm text-muted">{sum}</p>
-        : <PageHeader title="Payables" subtitle={sum} actions={<Link to="/accounts" className="rounded-btn border border-line px-3 py-1.5 text-xs font-medium text-ink hover:bg-hov">← Invoicing</Link>} />}
+        : <PageHeader title="Payables" subtitle={sum} actions={<BackLink to="/accounts" className="rounded-btn border border-line px-3 py-1.5 text-xs font-medium text-ink hover:bg-hov">← Invoicing</BackLink>} />}
       <FilterChips options={CHIPS} value={chip} onChange={setChip} counts={counts} />
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search bill, vendor or booking" className="w-full max-w-sm rounded-input border border-line bg-card px-3 py-2 text-sm" />
       {err && (rows.length > 0 ? <ReadFailed old what="The bills" again={load} /> : <Card><ReadFailed what="The bills to pay" again={load} /></Card>)}

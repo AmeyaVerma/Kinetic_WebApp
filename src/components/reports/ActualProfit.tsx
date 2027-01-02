@@ -27,7 +27,7 @@ export function ActualProfit() {
   const brand = useCompanyBrand()
   const [rows, setRows] = useState<Row[] | null>(null)
   const [err, setErr] = useState('')
-  const [by, setBy] = useState<By>('customer')
+  const [by, setBy] = useBackState<By>('actual-profit.by', 'customer')
   const [month, setMonth] = useBackState('actual-profit.month', currentMonth())
   const [msg, setMsg] = useState('')
   // F57, F170: at RKS, and at a company with this switch (SQL 3642), these are the Company report's figures, for the bookings with every invoice in

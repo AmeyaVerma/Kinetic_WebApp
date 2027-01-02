@@ -58,7 +58,7 @@ export function BookingTop({ shipment: f, steps, glance: g, risk, more, below, n
       <LiquidBack />
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
-          {mayList && <BackLink to="/freight" className="bkt-back bk-muted inline-flex items-center gap-0.5 text-[13px] hover:underline"><ChevronLeft size={14} aria-hidden="true" />Bookings</BackLink>}
+          <BackLink to={mayList ? '/freight' : '/home'} className="bkt-back bk-muted inline-flex items-center gap-0.5 text-[13px] hover:underline"><ChevronLeft size={14} aria-hidden="true" />{mayList ? 'Bookings' : 'Home'}</BackLink>
           <CopyRef value={f.ref} className="bkt-title" />
           {f.bookingType ? <Chip kind={f.bookingType === 'Import' ? 'transit' : 'arrived'}>{f.bookingType}</Chip> : <Chip kind="customs">Type not set</Chip>}
           {boxes ? <Chip kind="booked">{boxes}</Chip> : <Chip kind="booked">{f.mode}</Chip>}

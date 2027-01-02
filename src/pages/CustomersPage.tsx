@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { BackLink } from '../components/ui/BackLink'
 import { PageHeader } from '../components/ui/PageHeader'
 import { Users2, CheckCircle2, Globe2, AlertTriangle, ShieldAlert, CalendarCheck2, FileWarning } from 'lucide-react'
 import { Card } from '../components/ui/Card'
@@ -236,8 +237,8 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
   if (fullId) {
     return (
       <div className="space-y-4">
-        {rksFinal ? <Link to={access.can('master.parties.view') ? '/master/parties' : '/customers?list=parties'} className="text-xs font-medium text-link hover:underline">← Parties</Link>
-          : <Link to="/customers?list=parties" className="text-xs font-medium text-link hover:underline">← All customers</Link>}
+        {rksFinal ? <BackLink to={access.can('master.parties.view') ? '/master/parties' : '/customers?list=parties'} className="text-xs font-medium text-link hover:underline">← Parties</BackLink>
+          : <BackLink to="/customers?list=parties" className="text-xs font-medium text-link hover:underline">← All customers</BackLink>}
         {full ? <CustomerDetail customer={full} /> : <p className="text-sm text-muted">{customers.length === 0 ? 'Loading…' : 'That customer was not found.'}</p>}
       </div>
     )
@@ -245,7 +246,7 @@ export function CustomersPage({ fromMaster = false }: { fromMaster?: boolean } =
 
   return (
     <div className="space-y-5">
-      {fromMaster && <Link to="/master" className="text-xs font-medium text-link hover:underline">← Master Data</Link>}
+      {fromMaster && <BackLink to="/master" className="text-xs font-medium text-link hover:underline">← Master Data</BackLink>}
       <PageHeader title={rksFinal ? (rksOnly ? 'Customers' : 'Parties') : rks ? 'Parties and customers' : 'Customers'} subtitle={rksFinal ? undefined : rks ? <>
           One list of every party RKS deals with: customers, shippers, consignees, notify parties and agents. A party's roles are tags on it;
           use the role filter to narrow the list. Merged duplicates are left out, and their old names stay on the kept party as aliases.

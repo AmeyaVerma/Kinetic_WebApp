@@ -1,6 +1,7 @@
 import '../../components/kinetic/bl/blMaker.css'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { BackLink } from '../../components/ui/BackLink'
 import { ArrowLeft } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { useAccess } from '../../lib/access'
@@ -284,7 +285,7 @@ function OneBl({ booking, data, row, rows, back }: { booking: Booking; data: KlB
   return (
     <div className="blm" data-testid="bl-maker">
       <header className="blm-head">
-        <Link to={back} className="blm-x" aria-label={`Back to the documents of ${booking.id}`}><ArrowLeft size={18} aria-hidden="true" /></Link>
+        <BackLink to={back} className="blm-x" aria-label="Back"><ArrowLeft size={18} aria-hidden="true" /></BackLink>
         <div className="min-w-0">
           <p className="text-[13px] text-text-muted">{booking.id} · {[now.portOfLoading, now.portOfDischarge].filter(Boolean).join(' to ')}</p>
           <h1 className="break-words text-[20px] font-bold leading-tight text-text">{row.role} BL {row.bl_number ?? 'without a number'}</h1>

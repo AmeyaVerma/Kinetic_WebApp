@@ -16,6 +16,7 @@ import { BookingPick, bookingById, type PickedBooking } from './BookingPick'
 import { PurchaseDocs, PurchaseRow, usePurchaseRead, usePurchaseRun } from './PurchaseDocs'
 import { AgentDebitNoteDialog } from '../soa/AgentDebitNote'
 import { useIsAdmin } from '../finance/shared'
+import { useBackState } from '../../lib/backState'
 
 /** What is open on the Invoicing page: an invoice by id, or a new one. */
 export interface OpenInvoice { id: string | null; docType: DocType; against?: InvoiceRow | null }
@@ -139,8 +140,8 @@ export function InvoiceFromInvoicing({ open, onClose }: { open: OpenInvoice; onC
 export function PurchasesTab({ adding, onAdding, onSales }: { adding: boolean; onAdding: (v: boolean) => void; onSales: (id: string) => void }) {
   const { lists, failed, again } = usePurchaseRead({ all: true })
   const { said, setSaid, run } = usePurchaseRun()
-  const [q, setQ] = useState('')
-  const [only, setOnly] = useState(false)
+  const [q, setQ] = useBackState('purchases.q', '')
+  const [only, setOnly] = useBackState('purchases.only', false)
   const [ff, setFf] = useState<PickedBooking | null>(null)
   const [sales, setSales] = useState<{ id: string; label: string }[]>([])
   useEffect(() => {
