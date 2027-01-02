@@ -2,92 +2,98 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
-## (waiting for approval) A freight certificate is never given out unsigned
+## (waiting for approval) ODeX HBL Excel: every detail from the HBL
+Built in Kin/Rks Dev (`kr/179`). RKS and Kinetic, import freight.
+- **179** IEC, GST, PAN and mail of the consignee and the PAN of the notify party are taken from the HBL wherever it prints them. ODeX's template is unchanged. What the HBL does not print stays empty and is named. On an HBL made out to a bank or to order, the consignee columns take the importer's numbers from the notify party. An MBL date missing on the booking comes from the uploaded MBL.
+**Live steps:** the website only.
+**Roll back:** revert the merge.
+
+## 2 Jan 2027: A freight certificate is never given out unsigned
 Built in Kin/Rks Dev (`kr/177`). January changes 43 and 44, RKS and Kinetic, freight and NVOCC. Goes live after `kr/176`.
 - **177** When our sign and stamp do not go on, the certificate keeps its number but cannot be opened, downloaded or shown in the customer's portal until they are on. "Sign again" stands beside it. Certificates issued before this goes live stay as they are. The layout is unchanged.
 **Live steps:** SQL 4097, then the website.
 **Roll back:** revert the merge, then `4097_undo.sql`.
 
-## (waiting for approval) Every report as PDF and Excel
+## 2 Jan 2027: Every report as PDF and Excel
 Built in Kin/Rks Dev (`kr/176`). January change 21, every page with the two buttons. Goes live after `kr/175`.
 - **176** The Excel and PDF of every report and summary now say what they show: the period, the tab, and the filters and search in use stand under the title.
 **Live steps:** the website only.
 **Roll back:** revert the merge.
 
-## (waiting for approval) Back returns to the page you came from
+## 2 Jan 2027: Back returns to the page you came from
 Built in Kin/Rks Dev (`kr/175`). January change 13, every page and every user. Goes live after `kr/174`.
 - **175** Back goes to the exact page you came from, with its filters, search and position, and the button names that page. From the full booking, the MD view goes back to the short booking page. A link in a table row no longer needs two presses of Back. Lists that forgot their filters keep them.
 **Live steps:** the website only.
 **Roll back:** revert the merge.
 
-## (waiting for approval) A customer's local invoice starts from the last one
+## 2 Jan 2027: A customer's local invoice starts from the last one
 Built in Kin/Rks Dev (`kr/174`). January change 11. Goes live after `kr/173`.
 - **174** RKS and Kinetic freight, for the customer siddharth named: a new Local invoice starts with the charge items and rates last invoiced to them for the same line, POL and final destination, with this booking's containers. Accounts change them before approval. With no such invoice nothing is filled in and the page says so. Their past local invoices are listed under the lines.
 
 **Live steps:** SQL 4096, then the website.
 **Roll back:** revert the merge, then `4096_undo.sql`.
 
-## (waiting for approval) CFS only on Nhava Sheva bookings
+## 2 Jan 2027: CFS only on Nhava Sheva bookings
 Built in Kin/Rks Dev (`kr/173`). January change 12, RKS and Kinetic freight. Goes live after `kr/172`.
 - **173** A CFS can be chosen only on a booking whose final port is Nhava Sheva, and only when the customer wants it. At other ports the box is gone and the database refuses one; a booking moved to another port loses its CFS. Taken off the two Hazira and six ICD Tumb bookings of RKS and the two ICD Tumb bookings of Kinetic.
 **Live steps:** SQL 4095, then the website.
 **Roll back:** revert the merge, then `4095_undo.sql` (puts the CFS back on the ten bookings).
 
-## (waiting for approval) Freight certificate charges with the freight invoice
+## 2 Jan 2027: Freight certificate charges with the freight invoice
 Built in Kin/Rks Dev (`kr/172`). January change 45, RKS. Goes live after `kr/171`.
 - **172** Once a customer's freight invoice is out, that customer's Local invoice gets the line "FREIGHT CERTIFICATE" by itself, whether or not a certificate was made. The amount is typed. Without it the Local invoice cannot be sent for approval. Kinetic keeps the certificate as the trigger.
 **Live steps:** SQL 4094, then the website.
 **Roll back:** revert the merge, then `4094_undo.sql`.
 
-## (waiting for approval) Month-end MD report
+## 2 Jan 2027: Month-end MD report
 Built in Kin/Rks Dev (`kr/171`). January change 41, RKS and Kinetic, Admins only. Goes live after `kr/170`.
 - **171** One PDF of the whole month, made by the ERP on the 1st and kept in Company report, MD report: summary against last month and last year, profit, customers, lines, lanes and agents, Outstanding and funds, and the alerts still open. Also as Excel. Earlier months are made when an Admin presses the button. Nothing is mailed.
 **Live steps:** SQL 4093, then the website.
 **Roll back:** revert the merge, then `4093_undo.sql` (the reports made are kept).
 
-## (waiting for approval) Alerts
+## 2 Jan 2027: Alerts
 Built in Kin/Rks Dev (`kr/170`). January change 34, RKS and Kinetic, Admins only. Goes live after `kr/169`.
 - **170** Alerts, opened from Home: open bookings below the margin floor an Admin sets, customers with no booking in 30 days, Outstanding over the credit limit, and line invoices above buy + rebate. Home says how many of each in one line.
 **Live steps:** the website only.
 **Roll back:** revert the merge.
 
-## (waiting for approval) Targets and Concentration
+## 2 Jan 2027: Targets and Concentration
 Built in Kin/Rks Dev (`kr/169`). January changes 37 and 38, RKS and Kinetic, Admins only. Goes live after `kr/168`.
 - **169** Targets, opened from Profit: how far TEUs, closed freight profit and invoices raised are against the target of the month, the quarter or the financial year, and a TEU target per customer. An Admin types them. Concentration: the share of each customer in TEUs and in closed freight profit, and of each line and agent in TEUs, with a sentence on top when one name carries more than half.
 **Live steps:** SQL 4092, then the website.
 **Roll back:** revert the merge, then `4092_undo.sql` (the targets typed are kept).
 
-## (waiting for approval) Company report: lines, lanes, map, turnaround, free days
+## 2 Jan 2027: Company report: lines, lanes, map, turnaround, free days
 Built in Kin/Rks Dev (`kr/168`). January changes 26 to 31 and 36, RKS and Kinetic, freight and NVOCC, Admins only. Goes live after `kr/167`.
 - **168** Five new tabs in the Company report. Lines: bookings, TEUs, transit time, roll-overs, delay, buy and margin of each shipping line. Lanes: the same per POL and final destination; a line or lane opens its bookings with their rates. Map: every port with its TEUs and every lane by thickness (TEUs) and colour (margin per TEU), a sketch. Turnaround: days from arrival to closing and to the first Tax Invoice, per customer and per booking, and Outstanding in 0 to 30, 31 to 60 and over 60 days. Free days: containers inside, near and past their free days, with the detention so far where the line's rates are entered. Each table as PDF and Excel. The tabs there were stay.
 **Live steps:** SQL 4091, then the website.
 **Roll back:** revert the merge, then `4091_undo.sql`.
 
-## (waiting for approval) The timeline of a booking
+## 2 Jan 2027: The timeline of a booking
 Built in Kin/Rks Dev (`kr/167`). January change 9, RKS and Kinetic, freight and NVOCC. Goes live after `kr/166`.
 - **167** Admins see a timeline on the booking: when the enquiry came, the customer confirmed, the booking went to the agent, the line gave it, every change of line, agent or line booking number and every delay with its reason, sailed, arrived, cancelled and why, closed. The ERP records changes and delays by itself as they are saved and never holds one up. Staff fill it from a new card on the Lifecycle, "Dates and changes": the date the customer confirmed, the reason of a change, an entry of their own. Changes already in the history are taken over, without a reason.
 **Live steps:** SQL 4090, then the website.
 **Roll back:** revert the merge, then `4090_undo.sql` (what was typed is kept in `_data_before_4090_undo_timeline`).
 
-## (waiting for approval) The MD's booking page, and any two invoices compared
+## 2 Jan 2027: The MD's booking page, and any two invoices compared
 Built in Kin/Rks Dev (`kr/166`). January change 8, RKS and Kinetic, freight and NVOCC. Goes live after `kr/165`.
 - **166** A booking in the MD view opens with the shipment first (line, shipper, consignee, containers, ports, vessel, agent, line booking no., BLs, dates), then the rates card (now on Kinetic NVOCC too; the buy stays locked), the local charges profit, and the sales and purchase invoices side by side. Any two are ticked and compared charge by charge, per container, with PDF and Excel. The cross-check of all invoices, Release DO, the containers and "Open full booking" stay. A quick booking says what is still to fill in.
 **Live steps:** the website only.
 **Roll back:** revert the merge.
 
-## (waiting for approval) One menu for the new pages
+## 2 Jan 2027: One menu for the new pages
 Built in Kin/Rks Dev (`kr/165`). January changes 14 and 42, RKS and Kinetic. Goes live after `kr/164`.
 - **165** The MD view's menu is Home, Bookings (NVOCC and Freight at Kinetic), Profit, Rates, Customers, Agents, Money, Invoicing, MNR (RKS), Local charges, SOA and Company report, on one row from a laptop of 1366 up. The full Admin menu has the same pages under a new menu, Figures. On a laptop the RKS search box of Admins is a magnifier until it is used. Staff menus are as they were.
 **Live steps:** the website only.
 **Roll back:** revert the merge.
 
-## (waiting for approval) Money page, Funds with the agent SOA net, Outstanding ageing
+## 2 Jan 2027: Money page, Funds with the agent SOA net, Outstanding ageing
 Built in Kin/Rks Dev (`kr/164`). January changes 14 (Money), 31 and 39, RKS and Kinetic, Admins only. Goes live after `kr/163`.
 - **164** Money (`/money`): Invoiced, Receipts, Outstanding and Payables billed for the period, each opening its list; Outstanding by customer; what waits for your approval; recent receipts, sales invoices and purchase invoices. Funds: payables and receivables of the next 30 days, funds to arrange, agent SOA net, week by week (the figures of the Company report's Funds tab). Outstanding ageing: 0 to 30, 31 to 60 and over 60 days per customer. The Company report's Funds tab shows the agent SOA net too.
 **Live steps:** SQL 4089, then the website.
 **Roll back:** revert the merge, then `4089_undo.sql`. Nothing is stored.
 
-## (waiting for approval) Agents: confirmation time, rate history, ongoing rates and rebate credit
+## 2 Jan 2027: Agents: confirmation time, rate history, ongoing rates and rebate credit
 
 Built in Kin/Rks Dev (`kr/163`). RKS and Kinetic. Change 24 of the January 2027 document. Goes live after `kr/162`.
 
@@ -97,7 +103,7 @@ Built in Kin/Rks Dev (`kr/163`). RKS and Kinetic. Change 24 of the January 2027 
 
 **Roll back:** revert the merge commit of `kr/163`, then `4088_undo.sql`.
 
-## (waiting for approval) Lost enquiries, and staff record every enquiry with its result
+## 2 Jan 2027: Lost enquiries, and staff record every enquiry with its result
 
 Built in Kin/Rks Dev (`kr/162`). RKS and Kinetic, freight forwarding and NVOCC. Change 35 of the January 2027 document. Goes live after `kr/161`.
 
@@ -107,7 +113,7 @@ Built in Kin/Rks Dev (`kr/162`). RKS and Kinetic, freight forwarding and NVOCC. 
 
 **Roll back:** revert the merge commit of `kr/162`, then `4087_undo.sql`.
 
-## (waiting for approval) Customers: who is worth more effort, customer scorecard, credit limit and credit days
+## 2 Jan 2027: Customers: who is worth more effort, customer scorecard, credit limit and credit days
 
 Built in Kin/Rks Dev (`kr/161`). RKS and Kinetic, freight forwarding and NVOCC. Changes 18, 19, 20, 22, 23, 32 and 40 of the January 2027 document. Goes live after `kr/160`.
 
@@ -117,7 +123,7 @@ Built in Kin/Rks Dev (`kr/161`). RKS and Kinetic, freight forwarding and NVOCC. 
 
 **Roll back:** revert the merge commit of `kr/161`, then `4086_undo.sql`.
 
-## (waiting for approval) Quick booking: party, ports and sell make the booking
+## 2 Jan 2027: Quick booking: party, ports and sell make the booking
 
 Built in Kin/Rks Dev (`kr/160`). RKS and Kinetic, freight forwarding and NVOCC. Changes 10 and 33 of the January 2027 document. Goes live after `kr/159`.
 
@@ -127,7 +133,7 @@ Built in Kin/Rks Dev (`kr/160`). RKS and Kinetic, freight forwarding and NVOCC. 
 
 **Roll back:** revert the merge commit of `kr/160`, then `4085_undo.sql`.
 
-## (waiting for approval) Rates page: what we did before, buy trend, missing rates, quote helper
+## 2 Jan 2027: Rates page: what we did before, buy trend, missing rates, quote helper
 
 Built in Kin/Rks Dev (`kr/159`). RKS and Kinetic, freight forwarding and NVOCC. Changes 7, 15, 17 and 33 of the January 2027 document. Goes live after `kr/158`.
 
@@ -137,7 +143,7 @@ Built in Kin/Rks Dev (`kr/159`). RKS and Kinetic, freight forwarding and NVOCC. 
 
 **Roll back:** revert the merge commit of `kr/159`, then `4084_undo.sql`.
 
-## (waiting for approval) Company summary, Profit page, and profit only from closed bookings
+## 2 Jan 2027: Company summary, Profit page, and profit only from closed bookings
 
 Built in Kin/Rks Dev (`kr/158`). RKS and Kinetic, freight forwarding and NVOCC. Changes 4, 5, 6, 16 and 25 of the January 2027 document. Goes live after `kr/157`.
 
@@ -147,7 +153,7 @@ Built in Kin/Rks Dev (`kr/158`). RKS and Kinetic, freight forwarding and NVOCC. 
 
 **Roll back:** revert the merge commit of `kr/158`, then `4083_undo.sql`.
 
-## (waiting for approval) Rates card: sell in two columns, payable to line worked out, buy locked
+## 2 Jan 2027: Rates card: sell in two columns, payable to line worked out, buy locked
 
 Built in Kin/Rks Dev (`kr/157`). RKS and Kinetic, freight forwarding and NVOCC. Changes 1, 2, 3 and 20 of the January 2027 document.
 

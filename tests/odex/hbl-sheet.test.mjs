@@ -39,6 +39,25 @@ assert.equal(partyOf('TEST LDA\nRUA A 2480-301 PORTO DE MOS\nPORTUGAL').city, 'P
 assert.equal(portCode('HAZIRA PORT/SURAT', ports), 'INHZA1'); assert.equal(portCode('NOWHERE', ports), '')
 assert.equal(goodsOf('TSTU1234565  20\'DC  2 BLOCKS  ROUGH MARBLE BLOCKS  25320,000 KG\nSEAL:X1'), 'ROUGH MARBLE BLOCKS')
 
+// 2 Jan: every detail the HBL prints, also where it stands outside the party's box
+const ids = (x) => ['iec', 'gst', 'pan', 'email'].map((k) => x.head[`cne.${k}`])
+const ALL = ['0123456789', '26ABCDE1234F1Z5', 'ABCDE1234F', 'papers@test-importer.example']
+const form = (rest) => ['Shipper', 'TEST MERMER LTD STI', 'Consigned to order of', 'TEST IMPORTER LTD.', 'SURVEY NO 1, TEST FALIA', 'SILVASSA 396 230*', 'Notify address', 'Same as Consignee', ...rest, 'Port of discharge  Place of delivery', 'NHAVA SHEVA - INDIA  ICD TUMB', 'For delivery of goods please apply to:', 'TEST AGENT PVT LTD', 'PAN NO. ZZZZZ9999Z GST NO: 27ZZZZZ9999Z1Z9 agent@test-agent.example'].join('\n')
+// carried on with "*", sharing its lines with the vessel; the GST number on the next line
+const star = sheetOf({ ...read, _text: form(['Pre-carriage by  Place of receipt  Second notify address', '*U.T. OF DADRA & NAGAR HAVELI. INDIA.', 'IEC No. 0123456789 PAN NO : -ABCDE1234F GST NO :', 'Ocean vessel  Port of loading', '26ABCDE1234F1Z5', 'TEST SHIP - 1R  MERSIN - TURKEY  Email – Papers@test-importer.example', 'Contact no:- 9800000000']), consignee_block: 'TEST IMPORTER LTD.\nSURVEY NO 1, TEST FALIA\nSILVASSA 396 230*', notify_block: 'Same as Consignee' }, booking, ports)
+assert.deepEqual(ids(star), ALL); assert.equal(star.head['ntf.pan'], 'ABCDE1234F'); assert.ok(!/ZZZZZ|TEST SHIP|98000|26ABC|MERSIN/.test(`${star.head['cne.a1']}${star.head['cne.a2']}${star.head['cne.a3']}`))
+// run into each other: "...1Z5IEC"
+assert.equal(partyOf('TEST IMPORTER LTD.\nSILVASSA 396230 GST\nNO : 26 INDIA ABCDE1234F1Z5IEC\n:0123456789 PAN NO: BCDE1234F').gst, '26ABCDE1234F1Z5'); assert.equal(partyOf('TEST IMPORTER LTD.\nSILVASSA 396230 GST\nNO : 26 INDIA ABCDE1234F1Z5IEC\n:0123456789').iec, '0123456789')
+// the same firm in both boxes: the mail printed in the notify box counts for the consignee
+assert.deepEqual(ids(sheetOf({ ...read, _text: '', consignee_block: 'TEST IMPORTER LTD.\nSILVASSA 396230\nIEC 0123456789 GST 26ABCDE1234F1Z5', notify_block: 'TEST IMPORTER LTD.\nSILVASSA 396230\nEMAIL: papers@test-importer.example' }, booking, ports)), ALL)
+// a bank as consignee: the importer's numbers, from the notify party, fill the consignee's columns; its name and address stay the bank's
+const plainForm = ['TEST-HBL-9', 'TEST MERMER LTD STI', 'DENEME CAD. ISTANBUL / TURKIYE', 'TO ORDER OF TEST BANK LTD.', 'TEST MARG, MUMBAI – 400034, INDIA', 'TEST IMPORTER LTD.  DAIRE 1', 'SILVASSA D&N HAVELI, 396230 INDIA GST NUMBER: 26ABCDE1234F1Z5', "CARRYING VESSEL'S AGENT AT THE PORT OF DESTINATION:", 'TEST AGENT PVT LTD', 'TUMB,INDIA  agent@test-agent.example'].join('\n')
+const bank = sheetOf({ ...read, fpod: null, _text: plainForm, shipper_block: 'TEST MERMER LTD STI\nDENEME CAD. ISTANBUL / TURKIYE', consignee_block: null, notify_block: null }, booking, ports)
+assert.deepEqual([bank.head['cne.name'], bank.head['cne.statecode'], bank.head['ntf.name'], bank.head['ntf.pan'], bank.head.fpod], ['TO ORDER OF TEST BANK LTD.', '27', 'TEST IMPORTER LTD.', 'ABCDE1234F', 'INSAJ6']); assert.deepEqual(ids(bank), [undefined, '26ABCDE1234F1Z5', 'ABCDE1234F', undefined]); assert.ok(bank.notes.some((n) => /to a bank/.test(n)))
+// the reader took the notify box for the consignee's, and only the shipper's name
+const mix = sheetOf({ ...read, _text: ['Consignor  PH: +90', 'BILL OF LADING', 'TEST MERMER LTD STI  S1', 'TEST CAD. NO:3 SIVAS, TURKEY', 'COPY', "Consignee (if 'To Order' so indicate)", 'TEST BANK OF INDIA', 'MUMBAI – 400 057. INDIA.', 'Notify Party (No claim)', 'TEST IMPORTER LTD.', 'Vessel  Port of Loading', 'HTS:251512'].join('\n'), shipper_block: 'TEST MERMER LTD STI', consignee_block: 'Notify Party (No claim)\nTEST IMPORTER LTD.\nSILVASSA 396230', notify_block: 'Notify Party (No claim)\nTEST IMPORTER LTD.\nSILVASSA 396230' }, booking, ports)
+assert.deepEqual([mix.head['cne.name'], mix.head['ntf.name'], mix.head['cnr.city'], mix.head.hs], ['TEST BANK OF INDIA', 'TEST IMPORTER LTD.', 'SIVAS', '251512'])
+
 // the file: the same template with the rows in it, everything else untouched
 const tpl = new Uint8Array(readFileSync(new URL('../../public/odex/hbl-upload.xls', import.meta.url))), rows = rowsOf(full)
 assert.equal(rows.length, 2); assert.ok(rows.every((r) => r.length === COLUMNS)); assert.equal(rows[0][1], excelDay('2026-12-21')); assert.equal(excelDay('2026-12-30'), 46386)
