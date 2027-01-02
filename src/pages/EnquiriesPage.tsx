@@ -7,6 +7,7 @@ import { useIsAdmin } from '../components/finance/shared'
 import { EnquiryModal } from '../components/enquiries/EnquiryModal'
 import { useCompanyKind } from '../lib/company'
 import { useFeature } from '../lib/features'
+import { useEnquiriesOpen } from '../lib/access'
 import { loadNvoccLinks } from '../components/kinetic/klEnquiries'
 import { callsDue, ratesOf, wonNoBooking, boxesLabel, boxesOf, laneOf, loadEnquiries, lossLabel, pct, type Enquiry, type EnquiryStatus } from '../lib/enquiries'
 import { MTick, useChangeClass } from '../components/ui/motionKit'
@@ -33,7 +34,7 @@ function OutcomeChip({ status }: { status: EnquiryStatus }) {
 }
 
 /**
- * Enquiries (RKS change 6, 19 Dec). Admin only: the menu item, this page and the table itself (SQL 1560) are closed to staff.
+ * Enquiries (RKS change 6, 19 Dec). Admins, and staff who open the list of bookings (SQL 4087); the reports and the rate cards stay with Admins.
  * One list, newest first, with Open / Won / Lost tabs and a search. Add enquiry and every row open the same form.
  */
 
@@ -42,12 +43,14 @@ const fmtDay = (d: string) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString(
 const money = (n: number | null, c: string) => (n == null ? '' : `${c === 'INR' ? '₹' : c === 'EUR' ? '€' : '$'}${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n)}`)
 
 export function EnquiriesPage() {
-  const admin = useIsAdmin()
-  if (!admin) return <Navigate to="/home" replace />
+  const open = useEnquiriesOpen()
+  if (open === null) return null
+  if (!open) return <Navigate to="/home" replace />
   return <EnquiriesList />
 }
 
 function EnquiriesList() {
+  const admin = useIsAdmin()
   const [params, setParams] = useSearchParams()
   const [rows, setRows] = useState<Enquiry[] | null>(null)
   const [refs, setRefs] = useState<Map<string, string>>(new Map())
@@ -120,8 +123,8 @@ function EnquiriesList() {
   ]
 
   return (
-    <OpsPage title="Enquiries" sub={kinetic ? 'Admin only. Log each enquiry before it is a booking, then mark it Won or Lost. Lanes, loss reasons and agent lag are in Reports.' : 'Log each enquiry, call back on the day you set, then mark it Won or Lost.'}
-      actions={<>{!klCo && <Link to="/freight/rate-cards" className="ops-btn min-h-10">Rate cards</Link>}{!kinetic && <Link to="/reports?view=enquiries" className="ops-btn min-h-10">Reports{decided ? ` · win rate ${pct(count('Won'), decided)}` : ''}</Link>}<button type="button" className="ops-btn ops-btn-primary" onClick={() => setOpen('new')} data-testid="add-enquiry">Add enquiry</button></>}>
+    <OpsPage title="Enquiries" sub={kinetic ? 'Log each enquiry before it is a booking, then mark it Won or Lost, with the reason.' : 'Log each enquiry, call back on the day you set, then mark it Won or Lost, with the reason.'}
+      actions={<>{admin && !klCo && <Link to="/freight/rate-cards" className="ops-btn min-h-10">Rate cards</Link>}{admin && <Link to="/customers?view=lost" className="ops-btn min-h-10">Lost enquiries</Link>}{admin && !kinetic && <Link to="/reports?view=enquiries" className="ops-btn min-h-10">Reports{decided ? ` · win rate ${pct(count('Won'), decided)}` : ''}</Link>}<button type="button" className="ops-btn ops-btn-primary" onClick={() => setOpen('new')} data-testid="add-enquiry">Add enquiry</button></>}>
       {!kinetic && (calls.length > 0 || loose > 0) && <Card title={<span className="inline-flex items-center gap-2">Calls for today<span className="rkc-pill rkc-count">{calls.length}</span></span>}>
         <ul className="divide-y divide-border border-t border-border" data-testid="enquiry-calls">
           {calls.map((e) => <li key={e.id}><button type="button" onClick={() => setOpen(e)} className="flex min-h-12 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-2.5 text-left hover:bg-accent-tint">
@@ -137,7 +140,7 @@ function EnquiriesList() {
         <Stat label="Open" value={rows ? count('Open') : undefined} note="Not yet won or lost" onClick={() => setTab('Open')} />
         <Stat label="Won" value={rows ? count('Won') : undefined} note="Turned into a booking" onClick={() => setTab('Won')} />
         <Stat label="Lost" value={rows ? count('Lost') : undefined} note="With the reason recorded" onClick={() => setTab('Lost')} />
-        <Stat label="Win rate" value={rows ? pct(count('Won'), decided) : undefined} note={rows ? `of ${decided} decided · opens the reports` : undefined} to="/reports?view=enquiries" />
+        <Stat label="Win rate" value={rows ? pct(count('Won'), decided) : undefined} note={rows ? `of ${decided} decided ${admin ? ' · opens the reports' : ''}` : undefined} to={admin ? '/reports?view=enquiries' : undefined} />
       </div>}
 
       <Card>
@@ -186,7 +189,7 @@ function EnquiriesList() {
                       <td className="whitespace-nowrap text-right tabular-nums">{(!kinetic && ratesOf(e).length > 1 ? ratesOf(e).map((r) => <div key={r.type}><span className="ops-cap">{r.type}</span> {money(r.rate, e.quoted_currency)}</div>) : money(e.quoted_rate, e.quoted_currency)) || <span className="ops-muted">—</span>}{!kinetic && e.valid_till && e.status === 'Open' && <div className={`ops-cap ${e.valid_till < today ? 'ops-danger' : ''}`}>till {fmtDay(e.valid_till)}</div>}</td>
                       <td>
                         <OutcomeChip status={e.status} />
-                        {e.status === 'Lost' && <div className="ops-cap mt-0.5">{lossLabel(e.loss_reason)}{e.loss_reason === 'rate' && e.wanted_rate != null ? `, wanted ${money(e.wanted_rate, e.quoted_currency)}` : ''}</div>}
+                        {e.status === 'Lost' && <div className="ops-cap mt-0.5">{lossLabel(e.loss_reason)}{e.loss_reason === 'rate' && e.wanted_rate != null ? `, lost to ${money(e.wanted_rate, e.quoted_currency)}` : ''}</div>}
                         {e.status === 'Won' && e.booking_id && <div className="ops-cap mt-0.5"><Link className={`ops-link ${fresh.has(e.id) ? 'm-popin inline-flex items-center gap-1' : ''}`} to={`/freight/${e.booking_id}`} onClick={(ev) => ev.stopPropagation()}>{fresh.has(e.id) && <MTick size={12} />}{refs.get(e.booking_id) ?? 'Booking'}</Link></div>}
                         {!kinetic && unmade(e) && <div className="ops-cap ops-danger mt-0.5">booking not made</div>}
                         {!kinetic && e.status === 'Open' && e.next_call_on && <div className={`ops-cap mt-0.5 ${e.next_call_on <= today ? 'ops-danger' : ''}`}>call {fmtDay(e.next_call_on)}</div>}

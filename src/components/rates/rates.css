@@ -1,0 +1,35 @@
+/* The Rates card (January change 1): eight boxes, label above and hint below; four in a row where there is room, two on a phone. */
+.rc { container-type: inline-size; }
+.rc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; align-items: start; }
+@container (min-width: 480px) { .rc-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 12px; } }
+.rc-box { min-width: 0; display: block; }
+.rc-box > .l { display: flex; align-items: flex-end; min-height: 17px; font-size: 12px; line-height: 1.35; color: var(--text-2, var(--bk-text-2)); margin-bottom: 4px; }
+.rc-box > .h { display: block; margin-top: 4px; font-size: 11px; line-height: 1.35; color: var(--bk-muted); }
+.rc-box input { width: 100%; font-size: 15px; font-weight: 600; }
+.rc-fix { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 42px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--bk-border); background: var(--bk-head); font-size: 15px; font-weight: 600; overflow: hidden; white-space: nowrap; }
+.rc-fix svg { flex: none; color: var(--bk-muted); }
+
+/* The Rates page (January changes 7, 15, 17, 33) */
+.rp-pick { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 14px 20px 4px; } .rp-pick.four { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1000px) { .rp-pick.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .rp-pick, .rp-pick.four { grid-template-columns: minmax(0, 1fr); padding: 12px 14px 4px; } }
+.rp-sub { display: block; font-size: 12px; color: var(--text-muted); font-weight: 400; }
+.rp-chip { display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--oex-gy-bg); color: var(--oex-gy); } .rp-chip.open { background: var(--oex-am-bg); color: var(--oex-am); }
+.rp-in { width: 104px; } html[data-tenant]:not(#x) .rp-in.miss { background: var(--oex-am-bg) !important; } .rp-narrow { display: none; }
+@media (max-width: 640px) { .rp-miss .wide { display: none; } .rp-narrow { display: block; } .rp-miss .rp-in { width: 82px !important; } }
+ .rp-in:disabled { opacity: .75; }
+.rp-lock { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; } .rp-lock svg { color: var(--text-muted); }
+.rp-miss td { vertical-align: top; } .rp-miss tbody tr.more td { border-top: 0; } .rp-miss .ask td { white-space: normal; }
+.rp-open { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; padding: 16px 20px; }
+/* buy over time; eight validated hues, a ninth line is grey and named */
+.bt { padding: 4px 20px 14px; --bt1: #257de0; --bt2: #f47230; --bt3: #00b894; --bt4: #f2a600; --bt5: #ee7fac; --bt6: #008a17; --bt7: #6a4ce2; --bt8: #ec4647; --bt9: #7b8494; }
+.dark .bt { --bt1: #338ced; --bt2: #e76624; --bt3: #00a888; --bt4: #d28e05; --bt5: #e24d8b; --bt6: #0aac23; --bt7: #9887ef; --bt8: #eb6263; --bt9: #9aa3b2; }
+.bt-1 { color: var(--bt1); } .bt-2 { color: var(--bt2); } .bt-3 { color: var(--bt3); } .bt-4 { color: var(--bt4); } .bt-5 { color: var(--bt5); } .bt-6 { color: var(--bt6); } .bt-7 { color: var(--bt7); } .bt-8 { color: var(--bt8); } .bt-9 { color: var(--bt9); }
+.bt svg { display: block; max-width: 100%; touch-action: pan-y; } .bt svg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.bt-grid { stroke: var(--border); stroke-width: 1; } .bt-cross { stroke: var(--text-muted); stroke-width: 1; }
+.bt-ax { font-size: 12px; fill: var(--text-muted); font-variant-numeric: tabular-nums; } .bt-end { font-size: 12.5px; font-weight: 600; fill: var(--text); }
+.bt-line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; } .bt-dot { fill: currentColor; stroke: var(--surface); stroke-width: 2; }
+.bt-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 8px; font-size: 13px; color: var(--text-2); } .bt-key li { display: inline-flex; align-items: center; gap: 7px; }
+.bt i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: currentColor; flex: none; }
+.bt-tip { position: absolute; top: 8px; z-index: 2; display: grid; gap: 4px; max-width: min(300px, 70%); border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 9px 12px; font-size: 12.5px; color: var(--text-2); box-shadow: 0 6px 20px rgb(15 23 42 / .12); pointer-events: none; }
+.bt-tip span { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; } .bt-tip strong, .bt-tip b { color: var(--text); } .bt-tip small { flex-basis: 100%; padding-left: 16px; color: var(--text-muted); }

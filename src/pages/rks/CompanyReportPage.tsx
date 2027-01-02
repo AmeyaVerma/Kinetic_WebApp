@@ -1,3 +1,5 @@
+import { us } from '../../lib/companyFigures'
+import { useSoaNet } from '../../components/figures/SoaNetCard'
 import { useShowAll } from '../../lib/exportAll'
 import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
@@ -11,9 +13,12 @@ import { EmptyOffloadCard, useEmptyOffload } from '../../components/ops/EmptyOff
 import { IcdPendencyCard, useIcdPendency } from '../../components/ops/IcdPendency'
 import { Pill, Ref, UrgentList } from '../../components/ops/UrgentList'
 import { useCompanyReport } from '../../components/ops/useCompanyReport'
-import { fmtDay, plural } from '../../components/ops/format'
+import { fmtDay, plural, todayIso } from '../../components/ops/format'
 import { MdRow } from '../../components/md/MdRow'
 import { DocPdf, docOf, type DocToOpen } from '../../components/md/DocPdf'
+import { SpanPicker, spanLine } from '../../components/figures/FigCard'
+import { useSpan } from '../../components/figures/useFigures'
+import type { RepTab } from './ReportTabs'
 import { useMdView, useSimpleView } from '../../lib/simpleView'
 import { slideTo } from '../../lib/slideRow'
 import { portShown } from '../../lib/portDisplay'
@@ -23,19 +28,21 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { noBill } from '../../lib/misReport'
 import { downloadXlsx, sheetBrand } from '../../lib/dsrDownload'
-import { NV_PROFIT_RULE } from '../../lib/profitWords'
+import { NV_PROFIT_RULE, PROFIT_RULE } from '../../lib/profitWords'
 import { fundsOf, localPlace, type FundRow, type ProfitRow } from '../../lib/companyFunds'
 import { useNoZoho } from '../../lib/zohoState'
 import { billsWord, boxesAt, boxesOf, emptiesBack, inrShort, monthOf, routesOf, OWED_WORD, STAGE_WORD, sumInr, type BoxState, type OwedPart, type Report, type Ship, type Stage } from '../../lib/companyReport'
-import { mdMargin, sailedIn } from '../../lib/mdHomeKl'
+import { closedIn, closedProfit } from '../../lib/mdHomeKl'
 
 /**
  * Company report (Siddharth, 23 Dec, for Capt. Khurana: "he needs to manage funds, inform customers, overlook everything going on, just
  * through the system"). Overview says everything in one screen; each other tab is one full report. All rules are in lib/companyReport.ts.
  */
+const ReportTabs = lazy(() => import('./ReportTabs').then((m) => ({ default: m.ReportTabs })))
+const REP: Record<RepTab, string> = { lines: 'Line statistics', lanes: 'Lane statistics', map: 'Trade lane map', turn: 'Turnaround', free: 'Free days and detention' }
 const MisTab = lazy(() => import('../../components/reports/mis/MisTab').then((m) => ({ default: m.MisTab })))
-type Tab = 'all' | 'mis' | 'ships' | 'money' | 'funds' | 'profit' | 'bldo' | 'month' | 'boxes'
-const TABS: { id: Tab; label: string }[] = [{ id: 'all', label: 'Overview' }, { id: 'mis', label: 'MIS' }, { id: 'ships', label: 'Shipments' }, { id: 'money', label: 'Money' }, { id: 'funds', label: 'Funds' }, { id: 'profit', label: 'Profit' }, { id: 'bldo', label: 'BL and DO' }, { id: 'month', label: 'Month' }, { id: 'boxes', label: 'Containers' }]
+type Tab = 'all' | 'mis' | 'ships' | 'money' | 'funds' | 'profit' | 'bldo' | 'month' | 'boxes' | RepTab
+const TABS: { id: Tab; label: string }[] = [{ id: 'all', label: 'Overview' }, { id: 'mis', label: 'MIS' }, { id: 'ships', label: 'Shipments' }, { id: 'lines', label: 'Lines' }, { id: 'lanes', label: 'Lanes' }, { id: 'map', label: 'Map' }, { id: 'turn', label: 'Turnaround' }, { id: 'free', label: 'Free days' }, { id: 'money', label: 'Money' }, { id: 'funds', label: 'Funds' }, { id: 'profit', label: 'Profit' }, { id: 'bldo', label: 'BL and DO' }, { id: 'month', label: 'Month' }, { id: 'boxes', label: 'Containers' }]
 const day = (d: string | null | undefined) => (d ? fmtDay(d) : '—')
 const link = 'font-semibold text-link hover:underline'
 const muted = 'text-[12.5px] text-text-muted'
@@ -169,7 +176,7 @@ function Overview({ r, ym, urgent }: { r: Report; ym: string; /** the kind of ur
 function AllReports({ kl }: { kl: boolean }) {
   const simple = useSimpleView() // the Customer summary is a page of the MD view
   const l: [string, string, string][] = [['Reports', 'Bookings, invoices, containers', '/reports'], ['Finance reports', 'Registers and statements', '/finance/reports'], ...(simple ? [['Customer summary', 'One customer, everything', '/customer-summary'] as [string, string, string]] : []),
-    ['Customers', 'KYC, terms and contacts', '/customers'], ['Local charges', 'Rates by port and by customer', '/local-charges'], ['Agents', kl ? 'Balance, ports and papers of each' : 'Bookings, contacts and papers of each', '/agents'],
+    ['Customers', 'KYC, terms and contacts', '/customers?list=parties'], ['Local charges', 'Rates by port and by customer', '/local-charges'], ['Agents', kl ? 'Balance, ports and papers of each' : 'Bookings, contacts and papers of each', '/agents?list=agents'],
     ...(kl ? [['Fleet', 'Where our containers are, grade and age', '/fleet'], ['Free days & D&D', 'Detention by container', '/free-days?tab=dnd']] as [string, string, string][] : [])]
   return <Card className="lg:col-span-2" title="All reports"><nav aria-label="All reports" data-testid="all-reports"><ul className="grid grid-cols-1 border-t border-border sm:grid-cols-2 xl:grid-cols-3">
     {l.map(([t, sub, to]) => <MdRow key={to} title={t} sub={sub} to={to} end={<Pill>Open</Pill>} />)}
@@ -270,7 +277,7 @@ const weekWord = (k: string, label: string) => (k === '00' || k === 'zz' ? label
 const lineOf = (s: Ship) => (s.nv ? s.vessel : s.line)
 
 function Funds({ r, save }: { r: Report; save: Save }) {
-  const md = useMdView()
+  const md = useMdView(), soa = useSoaNet()
   const f = useMemo(() => fundsOf(r), [r]), short = f.next30.need - f.next30.come
   const learnt = f.lineLocal.map((a) => ({ ...a, id: `${a.line}|${a.place}` }))
   const rows = f.rows.map((x) => ({ ...x, id: x.ship.id })), weeks = f.weeks.map((w) => ({ ...w, id: w.key }))
@@ -284,12 +291,13 @@ function Funds({ r, save }: { r: Report; save: Save }) {
       <Lines rows={[
         { k: 'n', label: 'Money needed', sub: r.kl ? 'Open bills, freight to lines on Collect shipments and line locals, and for NVOCC slot cost, terminal, port and haulage' : 'Open bills, freight to lines on Collect shipments, and line locals', v: r.noBills ? 'Not known' : inrShort(f.next30.need), tone: r.noBills ? undefined : 'danger' },
         { k: 'c', label: 'Money coming', sub: 'Unpaid customer invoices, and what is still to be invoiced', v: inrShort(f.next30.come) },
+        { k: 'a', label: 'Agent SOA net', sub: 'Rebate credit with agents, less prepaid paid by them. Not in the figures here', v: soa ? us(soa.net) : soa === null ? 'Not known' : '…', tone: soa && soa.net < 0 ? 'danger' : undefined },
         { k: 's', label: short > 0 ? 'Short by' : 'Left over', sub: 'Bank balance is not counted', v: r.noBills ? 'Not known' : inrShort(Math.abs(short)), tone: r.noBills ? undefined : short > 0 ? 'danger' : 'ok' },
       ]} />
       {left > 0 && (
         <div className="border-t border-border bg-ers px-5 py-3" data-testid="funds-not-counted">
           <p className="text-[17px] font-bold leading-snug text-er">Freight not counted for {left} of {plural(f.rows.length, 'shipment')}</p>
-          <p className="mt-0.5 text-[13px] text-text">Needed and coming will both rise once it is entered: {notes.join('; ')}. <Link className={link} to="/freight?only=rates">Enter the rates</Link></p>
+          <p className="mt-0.5 text-[13px] text-text">Needed and coming will both rise once it is entered: {notes.join('; ')}. <Link className={link} to="/rates?view=missing">Enter the rates</Link></p>
         </div>
       )}
       {!left && notes.length > 0 && <p className="border-t border-border px-5 py-2.5 text-[12.5px] text-danger">Not counted yet, so needed and coming will both rise: {notes.join('; ')}.</p>}
@@ -312,25 +320,25 @@ function Funds({ r, save }: { r: Report; save: Save }) {
   </div>
 }
 
-function Profit({ r, save, loss, month, all }: { r: Report; save: Save; /** Kinetic: only what sailed in this month, as the tile on the MD Home counts it */ month?: string; /** only the bookings that made a loss (from the MIS) */ loss?: boolean; all: () => void }) {
-  const f = useMemo(() => fundsOf(r), [r]), rows = f.profits.filter((p) => (!loss || (!p.missing.length && p.profit < 0)) && (!month || sailedIn(p.ship, month))).map((p) => ({ ...p, id: p.ship.id }))
-  const costs = r.kl ? 'Costs' : 'Line invoices', only = month ? mdMargin(r, month) : null
-  const excel = () => save('Profit', ['Booking', 'Customer', 'Type', r.kl ? 'Freight terms' : 'MBL terms', 'Sales without GST', `${costs} without GST`, 'Prepaid freight, sell less buy', 'Profit', 'Missing'], f.profits.map((p) => [p.ship.ref, p.ship.customer, p.ship.type, p.terms.mbl, Math.round(p.sales), Math.round(p.cost), p.frMargin === null ? '' : Math.round(p.frMargin), p.missing.length ? '' : Math.round(p.profit), p.missing.join(', ')]).concat(f.noBooking.map((x) => [`${x.what}, ${ymWord(x.month.slice(0, 7))}`, 'No booking', '', '', '', '', '', x.open ? '' : Math.round(Number(x.inr)), x.open ? 'Not complete' : ''])))
+function Profit({ r, save, loss, month, all }: { r: Report; save: Save; /** only what was closed in this month, as the figure on the MD Home counts it */ month?: string; /** only the bookings that made a loss (from the MIS) */ loss?: boolean; all: () => void }) {
+  const f = useMemo(() => fundsOf(r), [r]), rows = f.profits.filter((p) => (!loss || (!p.missing.length && p.profit < 0)) && (!month || closedIn(p.ship, month))).map((p) => ({ ...p, id: p.ship.id }))
+  const costs = r.kl ? 'Costs' : 'Line invoices', shut = f.profits.filter((p) => p.ship.stage === 'closed').length, only = month ? closedProfit(r, month) : null
+  const excel = () => save('Profit', ['Booking', 'Customer', 'Type', r.kl ? 'Freight terms' : 'MBL terms', 'Sales without GST', `${costs} without GST`, 'Freight profit', 'Profit', 'Missing'], f.profits.map((p) => [p.ship.ref, p.ship.customer, p.ship.type, p.terms.mbl, Math.round(p.sales), Math.round(p.cost), p.frMargin === null ? '' : Math.round(p.frMargin), p.missing.length ? '' : Math.round(p.profit), p.missing.join(', ')]).concat(f.noBooking.map((x) => [`${x.what}, ${ymWord(x.month.slice(0, 7))}`, 'No booking', '', '', '', '', '', x.open ? '' : Math.round(Number(x.inr)), x.open ? 'Not complete' : ''])))
   return <div className="space-y-3">
-    {only && <Card title={`Bookings that sailed in ${ymWord(month!)}`} right={<button type="button" className={link} onClick={all}>Show all months</button>}><Lines rows={[
-      { k: 'm', label: 'Margin', sub: only.of ? `${only.n} of ${plural(only.of, 'booking')} have every cost in, without GST` : 'Nothing sailed in this month', v: only.n ? inrShort(only.inr) : only.of ? 'Not known' : '—', tone: only.n ? (only.inr < 0 ? 'danger' : 'ok') : undefined },
+    {only && <Card title={`Bookings closed in ${ymWord(month!)}`} right={<button type="button" className={link} onClick={all}>Show all months</button>}><Lines rows={[
+      { k: 'm', label: 'Profit', sub: only.of ? `${only.n} of ${plural(only.of, 'booking')} have their sell and buy in, without GST` : 'No booking was closed in this month', v: only.n ? inrShort(only.inr) : only.of ? 'Not known' : '—', tone: only.n ? (only.inr < 0 ? 'danger' : 'ok') : undefined },
       ...(only.apart ? [{ k: 'a', label: 'Empty moves and other costs without a booking', sub: 'Already taken off above', v: inrShort(only.apart) }] : []),
     ]} /></Card>}
     <Card title="Profit so far"><Lines rows={[
-      { k: 'p', label: 'Profit', sub: `${f.done.length} of ${plural(f.profits.length, 'booking')} have every invoice in, without GST`, v: r.noBills && !f.done.length ? 'Not known' : inrShort(f.profit), tone: r.noBills && !f.done.length ? undefined : f.profit < 0 ? 'danger' : 'ok' },
+      { k: 'p', label: 'Profit', sub: `${f.done.length} of ${plural(shut, 'closed booking')} have their sell and buy in, without GST`, v: r.noBills && !f.done.length ? 'Not known' : inrShort(f.profit), tone: r.noBills && !f.done.length ? undefined : f.profit < 0 ? 'danger' : 'ok' },
       { k: 's', label: 'On sales of', v: inrShort(f.sales) },
       ...(f.noBooking.length ? [{ k: 'e', label: 'Empty moves and other costs without a booking', sub: 'Already in the profit above', v: inrShort(f.apart), tone: f.apart < 0 ? 'danger' as const : undefined }] : []),
-    ]} /><p className="border-t border-border px-5 py-2.5 text-[12.5px] text-text-muted">{r.kl && 'Freight. '}Collect: all sales invoices less all line invoices. Prepaid: ocean freight sell less buy, plus locals. Agent rebates are settled in the SOA and are not in here.{r.kl && ` ${NV_PROFIT_RULE}`}</p></Card>
-    <Card title="Each booking" right={<Button size="sm" variant="secondary" onClick={excel}><Download size={14} /> Excel</Button>}>{loss && <p className={`px-5 pb-2 ${muted}`}>Only bookings that made a loss <button type="button" className={link} onClick={all}>Show all</button></p>}<List<ProfitRow & { id: string }> rows={rows} max={15} empty={loss ? 'No booking with every invoice in made a loss.' : 'No booking has an invoice yet.'} cols={[
+    ]} /><p className="border-t border-border px-5 py-2.5 text-[12.5px] text-text-muted">{PROFIT_RULE} Agent rebates are settled in the SOA and are not in here.{r.kl && ` ${NV_PROFIT_RULE}`}</p></Card>
+    <Card title="Each booking" right={<Button size="sm" variant="secondary" onClick={excel}><Download size={14} /> Excel</Button>}>{loss && <p className={`px-5 pb-2 ${muted}`}>Only bookings that made a loss <button type="button" className={link} onClick={all}>Show all</button></p>}<List<ProfitRow & { id: string }> rows={rows} max={15} empty={loss ? 'No closed booking made a loss.' : month ? 'No booking was closed in this month.' : 'No booking has an invoice yet.'} cols={[
       { h: 'Booking', cell: (p) => <><Ref id={p.ship.id} r={p.ship.ref} /><span className={`block ${muted}`}>{p.ship.customer}</span></> }, { h: r.kl ? 'Terms' : 'MBL', cell: (p) => p.terms.mbl ?? <span className="text-danger">Not set</span> },
       { h: 'Sales', right: true, cell: (p) => inrShort(p.sales) }, { h: costs, right: true, cell: (p) => est(p.cost) },
       { h: "Line's freight check", cell: (p) => (p.diff === null ? <span className="text-text-muted">{p.ship.nv ? 'Our own containers' : p.terms.mbl === 'Prepaid' ? 'Prepaid' : p.lineFr ? 'Buy not entered' : '—'}</span> : Math.abs(p.diff) <= (p.should ?? 0) * 0.02 ? <Pill tone="ok">Matches</Pill> : <span className="text-danger">{inrShort(Math.abs(p.diff))} {p.diff > 0 ? 'more than agreed' : 'less than agreed'}</span>) },
-      { h: 'Missing', cell: (p) => <Missing m={p.missing} /> }, { h: 'Profit', right: true, side: true, cell: (p) => (p.missing.length ? <span className="text-text-muted">Not complete</span> : <b className={`font-semibold ${p.profit < 0 ? 'text-danger' : 'text-ok'}`}>{inrShort(p.profit)}</b>) },
+      { h: 'Missing', cell: (p) => <Missing m={p.missing} /> }, { h: 'Profit', right: true, side: true, cell: (p) => (p.missing.length ? <span className="text-text-muted">{p.ship.stage === 'closed' ? 'Not complete' : 'When closed'}</span> : <b className={`font-semibold ${p.profit < 0 ? 'text-danger' : 'text-ok'}`}>{inrShort(p.profit)}</b>) },
     ]} /></Card>
   </div>
 }
@@ -412,12 +420,14 @@ export function CompanyReportPage() {
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
   const [sp, setSp] = useSearchParams()
   const r = useCompanyReport(admin), [msg, setMsg] = useState('')
+  const { span, set: setSpan, query } = useSpan()
   const md = useMdView(), tabRow = useRef<HTMLDivElement>(null), at = sp.get('tab')
   useLayoutEffect(() => { if (md) return slideTo(tabRow.current?.querySelector<HTMLElement>('[role="tablist"]') ?? null, '[aria-selected="true"]') }, [md, at])
   if (!admin) return <Navigate to="/home" replace />
   const tab = (TABS.some((t) => t.id === sp.get('tab')) ? sp.get('tab') : 'all') as Tab
   const set = (k: Record<string, string | null>) => { const n = new URLSearchParams(sp); for (const [a, b] of Object.entries(k)) if (b === null) n.delete(a); else n.set(a, b); setSp(n, { replace: true }) }
-  const pick = (t: Tab) => setSp(t === 'all' ? {} : { tab: t })
+  // the period goes along from one tab with a period to the next
+  const pick = (t: Tab) => { const n: Record<string, string> = t === 'all' ? {} : { tab: t }; if (t in REP) for (const k of ['period', 'pfrom', 'pto']) { const v = sp.get(k); if (v) n[k] = v } setSp(n) }
   const save: Save = (title, cols, rows) => { void downloadXlsx({ title, ...(rks ? sheetBrand('RKS Global Logistics') : sheetBrand(company, logo)), heading: [title, `As on ${r ? fmtDay(r.today) : ''}`], noGroups: true, cols: cols.map((label) => ({ label, group: 'Report' })), rows: rows.map((x) => x.map((v) => (v === null || v === undefined || v === '—' ? '' : String(v)))) }, `${rks ? 'RKS' : 'Kinetic'} ${title} ${r?.today ?? ''}.xlsx`).then(setMsg) }
   const st = (s: Stage) => r?.ships.filter((x) => x.stage === s) ?? []
   const fig = (s: Stage, note: string) => ({ label: STAGE_WORD[s], value: r ? st(s).length : undefined, note: r ? `${note} · ${plural(boxesOf(st(s)), 'container')}` : undefined, to: `/company?tab=ships&stage=${s}` })
@@ -427,6 +437,11 @@ export function CompanyReportPage() {
   const tabRowEl = <div ref={tabRow}><Tabs tabs={TABS} value={tab} onChange={pick} /></div>
   // the MIS has a hero of its own (the month and what is left), so the page's title and figures give way to it
   if (tab === 'mis' && r) return <div className="ops space-y-3.5" data-testid="mis-tab">{tabRowEl}{safe(<Suspense fallback={<Card><div className="p-5" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div></Card>}><MisTab r={r} sp={sp} set={set} /></Suspense>)}</div>
+  // January changes 26 to 31 and 36: a period of their own, and nothing of the day's report is waited for
+  if (tab in REP) { const t = tab as RepTab; return <OpsPage title="Company report" sub={`${REP[t]} · ${t === 'free' ? `As on ${fmtDay(todayIso())}` : spanLine(span)}`}>
+    {t !== 'free' && <InHero><SpanPicker span={span} onPick={setSpan} /></InHero>}
+    {tabRowEl}{safe(<Suspense fallback={<Card><div className="p-5" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div></Card>}><ReportTabs tab={t} span={span} kl={kl} pick={sp.get('at')} query={query} /></Suspense>)}
+  </OpsPage> }
   return (
     <OpsPage title="Company report" sub={r ? `As on ${fmtDay(r.today)}` : undefined}>
       {/* F162 (the MD view): the four boxes stand on Overview; the other tabs have them as one thin line, still links, so what was opened starts at the top */}
@@ -436,7 +451,7 @@ export function CompanyReportPage() {
       {msg && <p role="alert" className="text-[13px] text-danger">{msg}</p>}
       {r === null ? <Card><p className="px-5 py-6 text-[13px] text-text">The report could not be read just now. Reload to try again.</p></Card>
         : r === undefined ? <Card><div className="space-y-3 p-5" aria-busy="true">{[0, 1, 2].map((i) => <span key={i} className="shimmer block h-10 rounded-chip" />)}</div></Card>
-          : safe(tab === 'ships' ? <Shipments r={r} sp={sp} set={set} save={save} /> : tab === 'money' ? <Money r={r} sp={sp} set={set} save={save} /> : tab === 'funds' ? <Funds r={r} save={save} /> : tab === 'profit' ? <Profit r={r} save={save} loss={sp.get('loss') === '1'} month={r.kl && /^\d{4}-\d{2}$/.test(sp.get('m') ?? '') ? sp.get('m')! : undefined} all={() => set({ loss: null, m: null })} /> : tab === 'bldo' ? <BlDo r={r} sp={sp} set={set} save={save} />
+          : safe(tab === 'ships' ? <Shipments r={r} sp={sp} set={set} save={save} /> : tab === 'money' ? <Money r={r} sp={sp} set={set} save={save} /> : tab === 'funds' ? <Funds r={r} save={save} /> : tab === 'profit' ? <Profit r={r} save={save} loss={sp.get('loss') === '1'} month={/^\d{4}-\d{2}$/.test(sp.get('m') ?? '') ? sp.get('m')! : undefined} all={() => set({ loss: null, m: null })} /> : tab === 'bldo' ? <BlDo r={r} sp={sp} set={set} save={save} />
             : tab === 'month' ? <Month r={r} ym={ym} set={set} /> : tab === 'boxes' ? <Containers r={r} /> : <Overview r={r} ym={r.today.slice(0, 7)} urgent={sp.get('urgent')} />)}
     </OpsPage>
   )

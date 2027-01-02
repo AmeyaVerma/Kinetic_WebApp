@@ -2,6 +2,112 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Targets and Concentration
+Built in Kin/Rks Dev (`kr/169`). January changes 37 and 38, RKS and Kinetic, Admins only. Goes live after `kr/168`.
+- **169** Targets, opened from Profit: how far TEUs, closed freight profit and invoices raised are against the target of the month, the quarter or the financial year, and a TEU target per customer. An Admin types them. Concentration: the share of each customer in TEUs and in closed freight profit, and of each line and agent in TEUs, with a sentence on top when one name carries more than half.
+**Live steps:** SQL 4092, then the website.
+**Roll back:** revert the merge, then `4092_undo.sql` (the targets typed are kept).
+
+## (waiting for approval) Company report: lines, lanes, map, turnaround, free days
+Built in Kin/Rks Dev (`kr/168`). January changes 26 to 31 and 36, RKS and Kinetic, freight and NVOCC, Admins only. Goes live after `kr/167`.
+- **168** Five new tabs in the Company report. Lines: bookings, TEUs, transit time, roll-overs, delay, buy and margin of each shipping line. Lanes: the same per POL and final destination; a line or lane opens its bookings with their rates. Map: every port with its TEUs and every lane by thickness (TEUs) and colour (margin per TEU), a sketch. Turnaround: days from arrival to closing and to the first Tax Invoice, per customer and per booking, and Outstanding in 0 to 30, 31 to 60 and over 60 days. Free days: containers inside, near and past their free days, with the detention so far where the line's rates are entered. Each table as PDF and Excel. The tabs there were stay.
+**Live steps:** SQL 4091, then the website.
+**Roll back:** revert the merge, then `4091_undo.sql`.
+
+## (waiting for approval) The timeline of a booking
+Built in Kin/Rks Dev (`kr/167`). January change 9, RKS and Kinetic, freight and NVOCC. Goes live after `kr/166`.
+- **167** Admins see a timeline on the booking: when the enquiry came, the customer confirmed, the booking went to the agent, the line gave it, every change of line, agent or line booking number and every delay with its reason, sailed, arrived, cancelled and why, closed. The ERP records changes and delays by itself as they are saved and never holds one up. Staff fill it from a new card on the Lifecycle, "Dates and changes": the date the customer confirmed, the reason of a change, an entry of their own. Changes already in the history are taken over, without a reason.
+**Live steps:** SQL 4090, then the website.
+**Roll back:** revert the merge, then `4090_undo.sql` (what was typed is kept in `_data_before_4090_undo_timeline`).
+
+## (waiting for approval) The MD's booking page, and any two invoices compared
+Built in Kin/Rks Dev (`kr/166`). January change 8, RKS and Kinetic, freight and NVOCC. Goes live after `kr/165`.
+- **166** A booking in the MD view opens with the shipment first (line, shipper, consignee, containers, ports, vessel, agent, line booking no., BLs, dates), then the rates card (now on Kinetic NVOCC too; the buy stays locked), the local charges profit, and the sales and purchase invoices side by side. Any two are ticked and compared charge by charge, per container, with PDF and Excel. The cross-check of all invoices, Release DO, the containers and "Open full booking" stay. A quick booking says what is still to fill in.
+**Live steps:** the website only.
+**Roll back:** revert the merge.
+
+## (waiting for approval) One menu for the new pages
+Built in Kin/Rks Dev (`kr/165`). January changes 14 and 42, RKS and Kinetic. Goes live after `kr/164`.
+- **165** The MD view's menu is Home, Bookings (NVOCC and Freight at Kinetic), Profit, Rates, Customers, Agents, Money, Invoicing, MNR (RKS), Local charges, SOA and Company report, on one row from a laptop of 1366 up. The full Admin menu has the same pages under a new menu, Figures. On a laptop the RKS search box of Admins is a magnifier until it is used. Staff menus are as they were.
+**Live steps:** the website only.
+**Roll back:** revert the merge.
+
+## (waiting for approval) Money page, Funds with the agent SOA net, Outstanding ageing
+Built in Kin/Rks Dev (`kr/164`). January changes 14 (Money), 31 and 39, RKS and Kinetic, Admins only. Goes live after `kr/163`.
+- **164** Money (`/money`): Invoiced, Receipts, Outstanding and Payables billed for the period, each opening its list; Outstanding by customer; what waits for your approval; recent receipts, sales invoices and purchase invoices. Funds: payables and receivables of the next 30 days, funds to arrange, agent SOA net, week by week (the figures of the Company report's Funds tab). Outstanding ageing: 0 to 30, 31 to 60 and over 60 days per customer. The Company report's Funds tab shows the agent SOA net too.
+**Live steps:** SQL 4089, then the website.
+**Roll back:** revert the merge, then `4089_undo.sql`. Nothing is stored.
+
+## (waiting for approval) Agents: confirmation time, rate history, ongoing rates and rebate credit
+
+Built in Kin/Rks Dev (`kr/163`). RKS and Kinetic. Change 24 of the January 2027 document. Goes live after `kr/162`.
+
+- **163** For Admins, Agents opens with every agent of a period: bookings, TEUs, the days from sending the booking to the line's confirmation, lines, average buy per TEU and rebate credit, and the ongoing rates of open bookings. An agent opens its ongoing rates, its whole rate history and its bookings, with buttons to its details and its SOA. Bookings whose dates cannot be right are named and left out of the average. The list of agents stays behind "All agents"; staff see what they saw.
+
+**Live steps:** SQL 4088, then the website.
+
+**Roll back:** revert the merge commit of `kr/163`, then `4088_undo.sql`.
+
+## (waiting for approval) Lost enquiries, and staff record every enquiry with its result
+
+Built in Kin/Rks Dev (`kr/162`). RKS and Kinetic, freight forwarding and NVOCC. Change 35 of the January 2027 document. Goes live after `kr/161`.
+
+- **162** Staff who open the list of bookings now have Enquiries in the menu: they add each enquiry and mark it Won or Lost with the reason (two new ones: Transit time, No reply from us in time) and, when it was the rate, what it went for. Admins have a Lost enquiries page on Customers: why we lost, enquiry conversion, the average gap per TEU, TEUs lost, and every lost enquiry with our sell, the rate it went to, the reason and the agent, in PDF and Excel. Only an Admin deletes an enquiry.
+
+**Live steps:** SQL 4087, then the website.
+
+**Roll back:** revert the merge commit of `kr/162`, then `4087_undo.sql`.
+
+## (waiting for approval) Customers: who is worth more effort, customer scorecard, credit limit and credit days
+
+Built in Kin/Rks Dev (`kr/161`). RKS and Kinetic, freight forwarding and NVOCC. Changes 18, 19, 20, 22, 23, 32 and 40 of the January 2027 document. Goes live after `kr/160`.
+
+- **161** For Admins, Customers opens with every customer for a period: TEUs and share, freight profit and share, profit and local per TEU, enquiries won, incentive, average payment days and the trend, with the customers whose TEUs are dropping named on top. A customer opens one screen for the call: TEUs by ETD month, lanes with last rates, incentive and incentive paid, Outstanding, and a button to the quote helper. A new page sets the credit limit and credit days of each customer and marks who is over the limit or pays late. PDF and Excel on every table. Staff keep the list of parties; Admins open it with "All parties".
+
+**Live steps:** SQL 4086, then the website.
+
+**Roll back:** revert the merge commit of `kr/161`, then `4086_undo.sql`.
+
+## (waiting for approval) Quick booking: party, ports and sell make the booking
+
+Built in Kin/Rks Dev (`kr/160`). RKS and Kinetic, freight forwarding and NVOCC. Changes 10 and 33 of the January 2027 document. Goes live after `kr/159`.
+
+- **160** Admins make a booking with five fields: booking party, POL, POD, FPOD and sell (ocean freight and incentive, USD per TEU). It gets its number at once; staff get a notification and a "Quick bookings to fill in" card on Home that says what is missing. The sell goes into the rates when the containers are entered, a 40' as two TEUs. Opened from Home (black card in the MD view, button for Siddharth and Seema) and from every line of the quote helper, filled in.
+
+**Live steps:** SQL 4085, then the website.
+
+**Roll back:** revert the merge commit of `kr/160`, then `4085_undo.sql`.
+
+## (waiting for approval) Rates page: what we did before, buy trend, missing rates, quote helper
+
+Built in Kin/Rks Dev (`kr/159`). RKS and Kinetic, freight forwarding and NVOCC. Changes 7, 15, 17 and 33 of the January 2027 document. Goes live after `kr/158`.
+
+- **159** New Rates page for Admins. Pick a POL, a POD and a customer to see every rate done before, per TEU, with booking, line, ETD and profit. A chart shows the buy over time from a POL, one line for each shipping line. All bookings without a sell or a buy stand in one table and are typed and saved there; a buy can be typed only while it is blank. The quote helper gives the last sell, the latest buy of each line and the sell at the target margin.
+
+**Live steps:** SQL 4084, then the website.
+
+**Roll back:** revert the merge commit of `kr/159`, then `4084_undo.sql`.
+
+## (waiting for approval) Company summary, Profit page, and profit only from closed bookings
+
+Built in Kin/Rks Dev (`kr/158`). RKS and Kinetic, freight forwarding and NVOCC. Changes 4, 5, 6, 16 and 25 of the January 2027 document. Goes live after `kr/157`.
+
+- **158** Profit counts only closed bookings, in the month they were closed, on every screen and report. Home has a company summary for a month, quarter, financial year, calendar year or any dates: invoiced, receipts, bookings, TEUs, profit, each against the period before, and each opens its details. New Profit page for Admins: gross, net and after tax, split into ocean freight, local and ancillary, by customer, POL and line, with unrealised profit of open bookings kept apart. PDF and Excel on every table.
+
+**Live steps:** SQL 4083, then the website.
+
+**Roll back:** revert the merge commit of `kr/158`, then `4083_undo.sql`.
+
+## (waiting for approval) Rates card: sell in two columns, payable to line worked out, buy locked
+
+Built in Kin/Rks Dev (`kr/157`). RKS and Kinetic, freight forwarding and NVOCC. Changes 1, 2, 3 and 20 of the January 2027 document.
+
+- **157** Sell has two columns, Ocean freight and Incentive; final sell is their sum and profit leaves the incentive out. Payable to line = buy + rebate, worked out. A buy is entered once and then locked for everyone. Admins are told when the line's invoices come to more than buy + rebate. Ancillary profit has its own box. "Incentive paid" can be marked after the booking is closed. Kinetic NVOCC has the same card.
+
+**Live steps:** SQL 4082, then the website.
+
+**Roll back:** revert the merge commit of `kr/157`, then `4082_undo.sql`.
+
 ## 2 Jan 2027: Kinetic: Invoicing reports follow the NVOCC amounts tick
 
 Built in Kin/Rks Dev (`kr/152`).

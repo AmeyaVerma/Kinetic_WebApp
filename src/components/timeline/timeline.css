@@ -1,0 +1,18 @@
+/* the booking's timeline: a line with a dot per day, and the Lifecycle's card of changes (kr/167) */
+.tl { list-style: none; margin: 0; padding: 6px 20px 16px; }
+.tl li { position: relative; display: grid; grid-template-columns: 96px minmax(0, 1fr); column-gap: 28px; padding: 7px 0; }
+.tl li::before { content: ''; position: absolute; left: 105px; top: 13px; width: 9px; height: 9px; border-radius: 50%; background: var(--text-muted); z-index: 1; }
+.tl li::after { content: ''; position: absolute; left: 109px; top: 0; bottom: 0; width: 1px; background: var(--border); }
+.tl li:first-child::after { top: 14px; } .tl li:last-child::after { bottom: auto; height: 14px; } .tl li:only-child::after { display: none; }
+.tl time { font-size: 12.5px; line-height: 20px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tl b { display: block; font-size: 13.5px; line-height: 20px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.tl span { display: block; font-size: 12.5px; line-height: 18px; color: var(--text-muted); overflow-wrap: anywhere; }
+.tl li.amber::before { background: var(--oex-am); } .tl li.amber b { color: var(--oex-am); }
+.tl li.green::before { background: var(--oex-ok); } .tl li.red::before { background: var(--oex-rd); } .tl li.red b { color: var(--oex-rd); }
+@media (max-width: 640px) { .tl { padding: 4px 14px 12px; } .tl li { grid-template-columns: minmax(0, 1fr); padding-left: 20px; } .tl li::before { left: 0; } .tl li::after { left: 4px; } }
+.tlc-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 4px 16px; align-items: start; padding: 10px 20px; }
+.tlc-row > time { font-size: 12.5px; line-height: 20px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.tlc-row form { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .tlc-row form input { flex: 1 1 220px; min-width: 0; }
+.tlc-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding: 12px 20px 14px; } .tlc-add label { display: grid; gap: 4px; }
+.tlc-wait { color: var(--oex-am); }
+@media (max-width: 640px) { .tlc-row { grid-template-columns: minmax(0, 1fr) auto; padding: 10px 14px; } .tlc-row > time { grid-column: 1 / -1; } .tlc-row form { grid-column: 1 / -1; } .tlc-add { padding: 12px 14px; } .tlc-add > * { flex: 1 1 100%; } }

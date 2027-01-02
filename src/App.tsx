@@ -56,6 +56,12 @@ const SettlementDetailPage = lazy(() => import('./pages/kinetic/SettlementPage')
 const KlMnrBookingPage = lazy(() => import('./pages/mnr/KlMnrBookingPage').then((m) => ({ default: m.KlMnrBookingPage })))
 const MnrBookingPage = lazy(() => import('./pages/mnr/MnrBookingPage').then((m) => ({ default: m.MnrBookingPage })))
 const ContainerPositionReportPage = lazy(() => import('./pages/mnr/ContainerPositionReportPage').then((m) => ({ default: m.ContainerPositionReportPage })))
+const QuickBookingPage = lazy(() => import('./pages/rks/QuickBookingPage').then((m) => ({ default: m.QuickBookingPage })))
+const MoneyPage = lazy(() => import('./pages/rks/MoneyPage').then((m) => ({ default: m.MoneyPage })))
+const AgentsRoot = lazy(() => import('./pages/rks/AgentFiguresPage').then((m) => ({ default: m.AgentsRoot })))
+const CustomersRoot = lazy(() => import('./pages/rks/CustomerFiguresPage').then((m) => ({ default: m.CustomersRoot })))
+const RatesPage = lazy(() => import('./pages/rks/RatesPage').then((m) => ({ default: m.RatesPage })))
+const ProfitPage = lazy(() => import('./pages/rks/ProfitPage').then((m) => ({ default: m.ProfitPage })))
 const CompanyReportPage = lazy(() => import('./pages/rks/CompanyReportPage').then((m) => ({ default: m.CompanyReportPage })))
 const CustomerSummaryPage = lazy(() => import('./pages/CustomerSummaryPage').then((m) => ({ default: m.CustomerSummaryPage })))
 const FreightPage = lazy(() => import('./pages/FreightPage').then((m) => ({ default: m.FreightPage })))
@@ -119,7 +125,6 @@ import { keptPath, movePath } from './lib/companyAddress'
 import { startHandoff, withHandoffParam } from './lib/companyHandoff'
 import { companyAddressUrl } from './lib/companyAddress'
 import type { CompanyKind } from './lib/companyKind'
-const RksAgentsPage = lazy(() => import('./pages/RksAgentsPage').then((m) => ({ default: m.RksAgentsPage })))
 const RksAgentPage = lazy(() => import('./pages/RksAgentPage').then((m) => ({ default: m.RksAgentPage })))
 const SoaHub = lazy(() => import('./components/finance/soa/SoaHub').then((m) => ({ default: m.SoaHub })))
 const PartyStatement = lazy(() => import('./components/finance/soa/PartyStatement').then((m) => ({ default: m.PartyStatement })))
@@ -401,12 +406,12 @@ export default function App() {
           {/* Kinetic: one BL on its own screen; without a number of its own, the booking's first BL */}
           <Route path="/nvocc/:id/bl/:blId?" element={<Guard module="nvocc"><BlMakerPage /></Guard>} />
           <Route path="/freight" element={<Guard module="freight" list><FreightPage /></Guard>} />
-          {/* RKS change 6 (19 Dec): Enquiries, Admin only (EnquiriesPage sends anyone else home; SQL 1560 refuses them too) */}
+          {/* RKS change 6 (19 Dec): Enquiries (EnquiriesPage sends home whoever may not open them; the table refuses them too, SQL 4087) */}
           <Route path="/enquiries" element={<EnquiriesPage />} />
           {/* audit F187: where each delivery order stands and whose turn it is (RKS; Kinetic freight by the switch delivery_orders, read on the page) */}
           <Route path="/delivery-orders" element={kind === 'rks' || kind === 'kinetic' ? <Guard module="freight"><DeliveryOrdersPage /></Guard> : <Navigate to="/home" replace />} />
           <Route path="/work" element={<Guard module="home"><MyWorkPage /></Guard>} />
-          <Route path="/agents" element={<Guard module="rks_agents"><RksAgentsPage /></Guard>} />
+          <Route path="/agents" element={<Guard module="rks_agents"><AgentsRoot /></Guard>} />
           <Route path="/agents/:id" element={<Guard module="rks_agents"><RksAgentPage /></Guard>} />
           <Route path="/soa" element={<Guard module="soa"><>{rksLook ? <SoaHub /> : <SoaPage />}</></Guard>} />
           <Route path="/port-invoices" element={<Guard module="accounts"><PortInvoicesPage /></Guard>} />
@@ -501,7 +506,7 @@ export default function App() {
           {/* final decisions (Part D): no Approvals page on RKS; close requests are decided from the bell, past decisions are on the booking's History */}
           <Route path="/approvals" element={kind === 'rks' ? <Navigate to="/home" replace /> : kind === 'kinetic' ? <KlApprovalsPage /> : <Guard module="approvals"><ApprovalsPage /></Guard>} />
           <Route path="/requests" element={kind === 'kinetic' ? <MovedTo path="/approvals" tab="requests" /> : <Guard module="approvals"><RequestsPage /></Guard>} />
-          <Route path="/customers" element={<Guard module="customers"><CustomersPage /></Guard>} />
+          <Route path="/customers" element={<Guard module="customers"><CustomersRoot /></Guard>} />
           <Route path="/portal/customer" element={<Navigate to="/customers" replace />} />
           <Route path="/customers/:id" element={<Guard module="customers"><CustomersPage /></Guard>} />
           <Route path="/portal/agent" element={kind === 'kinetic' ? <MovedTo path="/master" tab="agent-logins" /> : <Guard module="agents"><AgentsPage /></Guard>} />
@@ -521,6 +526,10 @@ export default function App() {
           {/* RKS final (251): at RKS (and Kinetic, KR1) the Workbook library and Bin and year close are Settings tabs; the old addresses open them */}
           <Route path="/admin/database" element={rksLook ? <Navigate to="/settings?tab=workbooks" replace /> : <Guard module="users"><AdminDatabasePage /></Guard>} />
           <Route path="/reports" element={<Guard module="reports"><ReportsPage /></Guard>} />
+          <Route path="/rates" element={<RatesPage />} />
+          <Route path="/quick-booking" element={<QuickBookingPage />} />
+          <Route path="/profit" element={<ProfitPage />} />
+          <Route path="/money" element={<MoneyPage />} />
           <Route path="/company" element={<CompanyReportPage />} />
           <Route path="/customer-summary" element={<CustomerSummaryPage />} />
           {/* RKS Finance section: RKS only; Admin, or staff with Finance boxes in Detailed access (FinanceGuard turns everyone else away). */}

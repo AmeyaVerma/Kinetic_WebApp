@@ -1,0 +1,10 @@
+/* Quick booking (January change 10) */
+html[data-tenant]:not(#x) .rkc-figs .rkc-fig.qb-hero { display: flex; flex-direction: column; gap: 2px; background: #0C0F16 !important; text-decoration: none; transition: background .2s; }
+html[data-tenant]:not(#x) .rkc-figs .rkc-fig.qb-hero:hover { background: #262C3A !important; } html[data-tenant]:not(#x).dark .rkc-figs .rkc-fig.qb-hero { background: #F4F6FA !important; } html[data-tenant]:not(#x).dark .rkc-figs .rkc-fig.qb-hero:hover { background: #fff !important; }
+html[data-tenant]:not(#x) .rkc-figs .rkc-fig.qb-hero span.qb-new, html[data-tenant]:not(#x) .rkc-figs .rkc-fig.qb-hero span.qb-big { color: #fff !important; } html[data-tenant]:not(#x).dark .rkc-figs .rkc-fig.qb-hero span.qb-new, html[data-tenant]:not(#x).dark .rkc-figs .rkc-fig.qb-hero span.qb-big { color: #0C0F16 !important; }
+.qb-hero .qb-new { font-size: 13px; opacity: .8; } .qb-hero .qb-big { font-size: 20px; line-height: 32px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+@media (max-width: 480px) { .qb-hero .qb-big { font-size: 16px; } }
+.qb { max-width: 720px; } .qb-grid { display: grid; gap: 14px 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 16px 20px 4px; } .qb-grid > .w { grid-column: 1 / -1; }
+.qb-lab { display: block; margin-bottom: 4px; font-size: 13px; color: var(--text-2, var(--text-muted)); } .qb-hint { display: block; margin-top: 4px; font-size: 12px; color: var(--text-muted); }
+.qb-sum { display: flex; align-items: center; height: 42px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--border); background: color-mix(in srgb, var(--text) 4%, transparent); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) { .qb-grid { grid-template-columns: minmax(0, 1fr); padding: 14px 14px 4px; } .qb-grid > .pair { display: contents; } }

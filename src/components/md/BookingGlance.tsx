@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { daysBetween, STAGE_WORD, type Ship } from '../../lib/companyReport'
 import { glanceOf, mixOfShip } from '../../lib/mdHome'
+import { TimelineCard } from '../timeline/TimelineCard'
 import { AgentRatesSection } from '../ff/AgentRatesSection'
 import { InHero } from '../ui/heroSlot'
 import { Card, OpsPage } from '../ops/ui'
@@ -15,8 +16,12 @@ import { loadBookings, loadFreeDays, type FreeRow, type OpsBooking } from '../op
 import { fmtDay, inr, plural } from '../ops/format'
 import { retiredMark } from '../../lib/holdReasons'
 import { DocPdf, type DocToOpen } from './DocPdf'
-import { MdFact, MdFacts, MdNote, MdWait } from './MdRow'
+import { MdNote, MdWait } from './MdRow'
 import { InvoiceMatch } from './InvoiceMatch'
+import { CompareTwo, InvoicesBoth } from './InvoicesBoth'
+import { Fact, Facts, LocalProfit } from './MdbParts'
+import { useBookingInvoices } from './useBookingInvoices'
+import { QuickMissing } from '../quick/QuickParts'
 import { ReleaseDo } from './ReleaseDo'
 import { Bk } from '../rks-booking/ui'
 
@@ -24,10 +29,12 @@ import { Bk } from '../rks-booking/ui'
  * Booking at a glance (F161, mockup 2, 25 Dec 2026): one booking on one screen for the MD view, for reading. Money with the invoice PDFs, the
  * shipment, and the rates. Two things can be done here: the rates (buy and sell are entered by Capt. Khurana, Seema and Siddharth), with the
  * same window as on Bookings, and the release of the DO (ReleaseDo), by the same rule as on
- * the Lifecycle. RKS only. The figures are the Company report's, so the two never disagree.
+ * the Lifecycle. RKS and Kinetic freight. The figures are the Company report's, so the two never disagree.
+ * January change 8: first what identifies the booking, then the rates card, then the sales and purchase invoices side by side; any two open against one another (?compare=).
  */
-const BILL: Record<string, string> = { freight: 'Freight invoice', local: 'Local invoice', additional_local: 'Additional local invoice' }
-const link = 'min-h-9 px-1 font-semibold text-link hover:underline max-md:min-h-10'
+
+/** 17x20' + 2x40' */
+const mixWords = (s: Ship) => mixOfShip(s).replace(/X(\d{2})/g, "x$1'")
 
 export function BookingGlance() {
   const { id = '' } = useParams<{ id: string }>()
@@ -36,19 +43,14 @@ export function BookingGlance() {
   const report = useCompanyReport(true, again)
   const ship = useMemo(() => report?.ships.find((s) => s.id === id || s.ref === id), [report, id])
   const [free, setFree] = useState<FreeRow[] | null | undefined>(undefined)
-  const [bill, setBill] = useState<Map<string, string>>(new Map())
+  const [ticked, setTicked] = useState<string[]>([]), [sp] = useSearchParams(), pair = sp.get('compare')?.split(',') ?? null
   const [other, setOther] = useState<OpsBooking | null | undefined>(undefined)
   const [doc, setDoc] = useState<DocToOpen | null>(null)
   const admin = useIsAdmin(), [release, setRelease] = useState(false)
 
   useEffect(() => { let on = true; void loadFreeDays(true).then((r) => { if (on) setFree(r.error ? null : r.rows) }, () => { if (on) setFree(null) }); return () => { on = false } }, [])
   const ff = ship?.id
-  useEffect(() => { // which of our invoices is the freight one and which the local one
-    if (!ff) return
-    let on = true
-    void Promise.resolve(supabase.from('invoices').select('id, bill_type').eq('ff_shipment_id', ff)).then(({ data }) => { if (on) setBill(new Map(((data as { id: string; bill_type: string | null }[] | null) ?? []).filter((x) => x.bill_type).map((x) => [x.id, x.bill_type!]))) }, () => undefined)
-    return () => { on = false }
-  }, [ff])
+  const invoices = useBookingInvoices({ ff, again })
   // a cancelled booking, or one by air or road, is not in the report: say which it is rather than "not found"
   const lost = report !== undefined && !ship
   useEffect(() => { if (!lost) return; let on = true; void loadBookings().then((l) => { if (on) setOther(l.find((b) => b.id === id || b.ref === id) ?? null) }, () => { if (on) setOther(null) }); return () => { on = false } }, [lost, id])
@@ -65,27 +67,29 @@ export function BookingGlance() {
     </OpsPage>
   )
   const s = ship, g = glanceOf(report!, s, free ?? [])
-  const pdf = (d: DocToOpen) => <button type="button" className={link} aria-label={`Open the PDF of ${d.title}`} onClick={() => setDoc(d)}>PDF</button>
+  const place = `${s.pol || 'POL'} → ${s.dest === s.pod_name || s.destKind === 'none' ? s.pod_name : `${s.pod_name}, ${s.dest}`}`, who = s.customer || 'Customer not set'
+  if (pair) return <OpsPage title="Compare two invoices" sub={`${s.ref} · ${who}`} actions={<button type="button" className="ops-btn" onClick={() => { if ((window.history.state as { idx?: number } | null)?.idx) nav(-1); else nav(`/freight/${id}`) }}><ArrowLeft size={15} aria-hidden="true" />Back to {s.ref}</button>}>
+    <CompareTwo got={invoices} ids={pair} boxes={s.n} of={`${s.ref}, ${who}`} onOpen={setDoc} /><DocPdf doc={doc} onClose={() => setDoc(null)} />
+  </OpsPage>
+  const left = new Map(g.sales.map((i) => [i.id, i])), state = (x: string) => { const i = left.get(x); return !i ? null : i.owed ? <Pill tone={i.late ? 'danger' : 'warn'}>{inr(i.owed)} {i.late ? `· ${plural(i.late, 'day')} late` : 'to pay'}</Pill> : <Pill tone="ok">Paid</Pill> }
+  // where the uploaded file itself was not read, the amount of its bill in Zoho stands
+  const bills = new Map(g.buys.map((b) => [b.id, b.inr])), both = invoices && { ...invoices, buys: invoices.buys.map((b) => (b.total === null && bills.get(b.id) != null ? { ...b, total: bills.get(b.id)!, totalIn: 'INR' } : b)) }
+  const tick = (x: string) => setTicked((l) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x].slice(-2)))
   return (
-    <OpsPage title={s.ref} sub={[s.customer || 'Customer not set', `${s.pol || 'POL'} → ${s.dest === s.pod_name || s.destKind === 'none' ? s.pod_name : `${s.pod_name}, ${s.dest}`}`].join(' · ')} actions={actions}>
-      <InHero><div className="flex flex-wrap gap-1.5" data-testid="glance-chips"><Chip tone="blue">{mixOfShip(s)}</Chip><Chip tone={s.stage === 'closed' ? 'green' : 'grey'}>{STAGE_WORD[s.stage]}</Chip>
+    <OpsPage title={s.ref} sub={[who, place, s.stage === 'closed' && s.closed_on ? `Closed ${fmtDay(s.closed_on)}` : ''].filter(Boolean).join(' · ')} actions={actions}>
+      <InHero><div className="flex flex-wrap gap-1.5" data-testid="glance-chips"><Chip tone="blue">{mixWords(s)}</Chip><Chip tone={s.stage === 'closed' ? 'green' : 'grey'}>{STAGE_WORD[s.stage]}</Chip>
         {s.type === 'Import' && s.stage !== 'pipeline' && <Chip tone={s.doOut ? 'green' : s.doIn ? 'amber' : 'grey'}>{s.doOut ? 'DO released' : s.doIn ? 'DO received, not released' : 'No DO yet'}</Chip>}
         {g.out > 0 && <Chip tone="amber">{g.back ? `${g.out} empties out` : 'Empties out'}</Chip>}{s.hold && <Chip tone="red">On hold</Chip>}</div></InHero>
-      <div className="g12-fit grid grid-cols-1" data-testid="booking-glance">
-        <Card title="Money">
-          <MdFacts>
-            <MdFact k="Customer owes"><b className={`text-[15px] font-bold tabular-nums ${s.owed ? 'text-danger' : ''}`}>{s.invoiced ? inr(s.owed) : 'Not invoiced yet'}</b></MdFact>
-            {g.sales.map((i) => <MdFact key={i.id} k={<>{BILL[bill.get(i.id) ?? ''] ?? i.kind}<span className="block text-[12px]">{i.no}{BILL[bill.get(i.id) ?? ''] && i.kind === 'Proforma' ? ', proforma' : ''}</span></>}>
-              {i.owed ? <Pill tone={i.late ? 'danger' : 'warn'}>{inr(i.owed)} {i.late ? `· ${plural(i.late, 'day')} late` : 'to pay'}</Pill> : <Pill tone="ok">Paid</Pill>}{pdf({ kind: 'sale', id: i.id, title: `${i.kind} ${i.no}`, sub: s.customer ?? undefined })}</MdFact>)}
-            {g.buys.map((b) => <MdFact key={b.id} k={<>Line or vendor invoice<span className="block break-all text-[12px]">{[b.vendor, b.no].filter(Boolean).join(' · ')}</span></>}>{b.inr !== null && <span className="tabular-nums">{inr(b.inr)}</span>}{pdf({ kind: 'buy', id: b.id, title: b.no || 'Line or vendor invoice', sub: b.vendor ?? undefined })}</MdFact>)}
-            {!g.buys.length && <MdFact k="Line's invoice"><span className="text-text-muted">Not uploaded</span></MdFact>}
-          </MdFacts>
-        </Card>
+      <QuickMissing id={s.id} seen={again} />
+      <div className="grid gap-4" data-testid="booking-glance">
         <Card title="Shipment"><Shipment s={s} g={g} today={report!.today} reading={free === undefined} onRelease={admin && canReleaseDo(s) ? () => setRelease(true) : undefined} /></Card>
-        <Card title="Containers"><Containers id={s.id} n={s.n} /></Card>
         <Bk className="grid"><AgentRatesSection key={again} card shipmentDbId={s.id} /></Bk>
+        <LocalProfit id={s.id} teu={s.teu} again={again} />
+        <InvoicesBoth got={both} customer={s.customer} head={s.invoiced ? <>Outstanding <b className={`tabular-nums ${s.owed ? 'text-danger' : 'text-text'}`}>{inr(s.owed)}</b></> : undefined} state={state} ticked={ticked} onTick={tick} onCompare={() => nav(`/freight/${id}?compare=${ticked.join(',')}`)} onOpen={setDoc} />
+        <InvoiceMatch got={invoices} />
+        <Card title="Containers"><Containers id={s.id} n={s.n} /></Card>
+        <TimelineCard ff={s.id} again={again} />
       </div>
-      <div className="mt-4"><InvoiceMatch ff={s.id} again={again} onOpen={setDoc} /></div>
       <ReleaseDo open={release} onClose={closeRelease} ship={s} onDone={readAgain} />
       <DocPdf doc={doc} onClose={() => setDoc(null)} />
     </OpsPage>
@@ -111,54 +115,56 @@ function Containers({ id, n }: { id: string; n: number }) {
   if (boxes === null) return <MdNote>The containers could not be read just now.</MdNote>
   if (!boxes.length) return <MdNote>{n ? `${plural(n, 'container')} booked, no numbers yet.` : 'No containers yet.'}</MdNote>
   return <>
-    <MdFacts>{boxes.slice(0, 12).map((b, i) => <MdFact key={`${b.no}${i}`} k={<span className="tabular-nums">{b.no}{b.size ? <span className="block text-[12px]">{b.size}</span> : null}</span>}><span className="text-right text-[13px]">{b.where}</span></MdFact>)}</MdFacts>
-    {boxes.length > 12 && <p className="border-t border-border px-5 py-2.5 text-[12px] text-text-muted max-md:px-4">And {boxes.length - 12} more, on the full booking.</p>}
+    <div className="mdb-boxes">{boxes.slice(0, 20).map((b, i) => <div key={`${b.no}${i}`}><b className="font-semibold tabular-nums">{b.no}</b>{b.size && ` ${b.size}`}<span>{b.where}</span></div>)}</div>
+    {boxes.length > 20 && <p className="cf-foot">And {boxes.length - 20} more, on the full booking.</p>}
   </>
 }
 
-/** Who to call or write to at the customer, with the way to the customer's page. */
-function Contact({ id }: { id: string }) {
-  const [c, setC] = useState<{ party: string; phone: string; email: string } | null>(null)
+/** What the report does not carry: the agent, the HBL's terms, and who to call or write to at the customer. */
+interface More { agent: string | null; hblTerms: string | null; party: string | null; phone: string; email: string }
+function useMore(id: string): More | null {
+  const [c, setC] = useState<More | null>(null)
   useEffect(() => {
     let on = true
     void (async () => {
-      const { data: f } = await supabase.from('ff_shipments').select('booking_party_id').eq('id', id).maybeSingle()
-      const party = (f as { booking_party_id: string | null } | null)?.booking_party_id
-      if (!party) return
-      const { data } = await supabase.from('parties').select('phone, email').eq('id', party).maybeSingle()
-      const p = data as { phone: string | null; email: string | null } | null
-      if (on) setC({ party, phone: p?.phone?.trim() ?? '', email: p?.email?.trim() ?? '' })
+      const { data } = await supabase.from('ff_shipments').select('booking_party_id, agent_name, origin_agent_name, hbl_freight_terms').eq('id', id).maybeSingle()
+      const f = data as { booking_party_id: string | null; agent_name: string | null; origin_agent_name: string | null; hbl_freight_terms: string | null } | null
+      if (!f) return
+      const { data: d } = f.booking_party_id ? await supabase.from('parties').select('phone, email').eq('id', f.booking_party_id).maybeSingle() : { data: null }
+      const p = d as { phone: string | null; email: string | null } | null
+      if (on) setC({ agent: f.agent_name || f.origin_agent_name, hblTerms: f.hbl_freight_terms, party: f.booking_party_id, phone: p?.phone?.trim() ?? '', email: p?.email?.trim() ?? '' })
     })().catch(() => undefined)
     return () => { on = false }
   }, [id])
-  if (!c) return null
-  return <MdFact k="Customer's contact"><span className="min-w-0 break-words text-right">
-    {c.phone && <a className="block text-link hover:underline" href={`tel:${c.phone.replace(/[^+\d]/g, '')}`}>{c.phone}</a>}
-    {c.email && <a className="block break-all text-link hover:underline" href={`mailto:${c.email}`}>{c.email}</a>}
-    <Link className="block text-[13px] text-link hover:underline" to={`/customers/${c.party}`}>{c.phone || c.email ? 'Open the customer' : 'Not in the master. Open the customer'}</Link></span></MdFact>
+  return c
 }
 
 function Shipment({ s, g, today, reading, onRelease }: { s: Ship; g: ReturnType<typeof glanceOf>; today: string; reading: boolean; onRelease?: () => void }) {
+  const c = useMore(s.id)
   const sailed = s.stage !== 'pipeline', arrived = s.stage === 'arrived' || (s.stage === 'closed' && !!s.arrivedOn), left = g.lastDay ? daysBetween(today, g.lastDay) : null
-  const guess = (on: boolean) => on && <span className="block text-[12px] text-danger">by its date, not entered</span>
+  const guess = (on: boolean) => on && <span className="text-danger">by its date, not entered</span>
   return (
-    <MdFacts>
-      <MdFact k={sailed ? 'Sailed' : 'Sails'}><span>{fmtDay(s.etd)}{guess(s.byDate && s.stage === 'ongoing')}</span></MdFact>
-      <MdFact k={arrived ? 'Arrived' : 'Arrives'}><span>{fmtDay(arrived ? s.arrivedOn : s.eta)}{guess(s.byDate && s.stage === 'arrived')}</span></MdFact>
-      <MdFact k="Line"><span>{s.line || 'Not set'}<span className={`block text-[12px] ${s.line_no ? 'text-text-muted' : 'text-danger'}`}>{s.line_no ?? 'No booking no. yet'}</span></span></MdFact>
-      {s.vessel && <MdFact k="Vessel">{s.vessel}</MdFact>}
-      <MdFact k="Freight terms on the MBL">{s.mbl_t || <Pill tone="warn">Not set</Pill>}</MdFact>
-      <MdFact k="HBL">{s.hbl || <span className="text-text-muted">Not yet</span>}</MdFact>
-      <MdFact k="MBL">{s.mbl || <span className="text-text-muted">Not yet</span>}</MdFact>
-      <Contact id={s.id} />
+    <Facts testId="glance-shipment">
+      <Fact k="Line">{s.line}</Fact>
+      <Fact k="Shipper">{s.shipper}</Fact>
+      <Fact k="Consignee">{s.consignee}</Fact>
+      <Fact k="Containers" sub={arrived && s.type === 'Import' ? `${g.back} of ${s.n} empty returned` : undefined}>{s.n ? `${mixWords(s)} · ${plural(s.teu, 'TEU')}` : null}</Fact>
+      <Fact k="POL">{s.pol}</Fact>
+      <Fact k="POD" sub={s.dest !== s.pod_name && s.destKind !== 'none' ? `Final: ${s.dest}` : undefined}>{s.pod_name}</Fact>
+      <Fact k="Vessel">{s.vessel}</Fact>
+      <Fact k="Agent">{c?.agent}</Fact>
+      <Fact k="Line booking no.">{s.line_no || <span className="text-danger">No booking no. yet</span>}</Fact>
+      <Fact k="MBL" sub={s.mbl_t || <span className="text-danger">Freight terms not set</span>}>{s.mbl || <span className="font-normal text-text-muted">Not yet</span>}</Fact>
+      <Fact k="HBL" sub={c?.hblTerms}>{s.hbl || <span className="font-normal text-text-muted">Not yet</span>}</Fact>
+      <Fact k="Customer's contact" sub={c?.party && <Link className="text-link hover:underline" to={`/customers/${c.party}`}>{c.phone || c.email ? 'Open the customer' : 'Not in the master. Open the customer'}</Link>}>{c && (c.phone || c.email) ? <>{c.phone && <a className="block text-link hover:underline" href={`tel:${c.phone.replace(/[^+\d]/g, '')}`}>{c.phone}</a>}{c.email && <a className="block text-link hover:underline" href={`mailto:${c.email}`}>{c.email}</a>}</> : null}</Fact>
+      <Fact k={sailed ? 'ETD, sailed' : 'ETD'} sub={guess(s.byDate && s.stage === 'ongoing')}>{s.etd && fmtDay(s.etd)}</Fact>
+      <Fact k={arrived ? 'ATA' : 'ETA'} sub={guess(s.byDate && s.stage === 'arrived')}>{(arrived ? s.arrivedOn : s.eta) && fmtDay(arrived ? s.arrivedOn : s.eta)}</Fact>
       {s.type === 'Import' ? <>
-        <MdFact k="Release BL">{s.bl ? `Received ${fmtDay(s.bl)}` : s.doIn ? 'Received' : s.doOut ? 'Not marked received' : s.agentHold ? <Pill tone="danger">On hold by agent</Pill> : 'Not received'}</MdFact>
-        <MdFact k="DO">{s.doOut ? `Released ${fmtDay(s.doOut)}` : s.doIn ? `Received ${fmtDay(s.doIn)}, not released` : 'Not received'}{s.doOut && !s.doIn && <span className="block text-[12px] text-danger">Not marked received from the line</span>}
-          {onRelease && <button type="button" className="inline-flex min-h-9 items-center rounded-btn bg-accent px-3.5 text-[13px] font-semibold text-accent-ink max-md:min-h-10" onClick={onRelease}>Release DO</button>}</MdFact>
-        {arrived && <MdFact k="Containers">{g.back} of {s.n} empty returned</MdFact>}
-        {arrived && g.out > 0 && <MdFact k="Last free day">{reading ? <span className="shimmer block h-4 w-24 rounded-chip" /> : g.lastDay && left !== null ? <Pill tone={left < 0 ? 'danger' : left <= 5 ? 'warn' : 'muted'}>{fmtDay(g.lastDay)}, {left < 0 ? `${plural(-left, 'day')} late` : left === 0 ? 'today' : plural(left, 'day')}</Pill> : <span className="text-text-muted">Not known</span>}</MdFact>}
-      </> : <MdFact k="BL released to the customer">{s.bl ? fmtDay(s.bl) : 'Not yet'}</MdFact>}
-    </MdFacts>
+        <Fact k="Release BL">{s.bl ? `Received ${fmtDay(s.bl)}` : s.doIn ? 'Received' : s.doOut ? 'Not marked received' : s.agentHold ? <Pill tone="danger">On hold by agent</Pill> : 'Not received'}</Fact>
+        <Fact k="DO" sub={s.doOut && !s.doIn ? <span className="text-danger">Not marked received from the line</span> : onRelease && <button type="button" className="mt-1.5 inline-flex min-h-9 items-center rounded-btn bg-accent px-3.5 text-[13px] font-semibold text-accent-ink max-md:min-h-10" onClick={onRelease}>Release DO</button>}>{s.doOut ? `Released ${fmtDay(s.doOut)}` : s.doIn ? `Received ${fmtDay(s.doIn)}, not released` : 'Not received'}</Fact>
+        {arrived && g.out > 0 && <Fact k="Last free day">{reading ? <span className="shimmer block h-4 w-24 rounded-chip" /> : g.lastDay && left !== null ? <Pill tone={left < 0 ? 'danger' : left <= 5 ? 'warn' : 'muted'}>{fmtDay(g.lastDay)}, {left < 0 ? `${plural(-left, 'day')} late` : left === 0 ? 'today' : plural(left, 'day')}</Pill> : <span className="font-normal text-text-muted">Not known</span>}</Fact>}
+      </> : <Fact k="BL released to the customer">{s.bl ? fmtDay(s.bl) : 'Not yet'}</Fact>}
+    </Facts>
   )
 }
 

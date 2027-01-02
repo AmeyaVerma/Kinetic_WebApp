@@ -1,6 +1,6 @@
 import { useShowAll } from '../../lib/exportAll'
 import { DocDropCard } from '../home/DocDropCard'
-import { ProfitCards } from '../profit/ProfitCards'
+import { CompanySummary } from '../figures/CompanySummary'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
@@ -12,9 +12,10 @@ import { useKycRequestsWaiting } from '../../lib/kycBlock'
 import { approvalList, canPreApprove, requestTotal, type ApprovalRequest } from '../../lib/invoiceApprovals'
 import { invoiceChanges, type InvoiceSnap } from '../../lib/invoiceChanges'
 import { outstandingByCustomer, type Outstanding, type OwedRow } from '../../lib/outstandingByCustomer'
-import { boxesOf, inrShort, sumInr } from '../../lib/companyReport'
+import { boxesOf } from '../../lib/companyReport'
 import { mdName, mixOfShip, owedBesides, owedText, ratesMissing, soaByAgent, soaDo, type SoaAgent, type SoaLine } from '../../lib/mdHome'
 import { InHero } from '../ui/heroSlot'
+import { QuickHeroCard } from '../quick/QuickParts'
 import { ActionList, HeroFigures, MoreRows, SplitBar } from '../ui/rksCards'
 import { OPEN_BELL_APPROVALS } from '../layout/RksNotifications'
 import { FreightNotRaisedCard, useFreightNotRaised } from '../finance/FreightNotRaised'
@@ -81,7 +82,6 @@ export function MdHome({ err, ready, live, all, free, owed, collected }: { err: 
   const arriving = live?.filter((b) => arrivingNextDays(b, today)).sort((a, b) => (isoDay(a.eta) ?? '').localeCompare(isoDay(b.eta) ?? ''))
   const ongoing = report?.ships.filter((s) => s.stage === 'ongoing')
   const oldest = asks?.length ? asks.map((r) => r.sent_at).sort()[0] : null
-  const debit = soa?.filter((a) => a.months.some((m) => soaDo(m) === 'debit')).length ?? 0
 
   const here = free?.filter((r) => !r.returned && r.discharged)
   const parts = here && [
@@ -96,16 +96,14 @@ export function MdHome({ err, ready, live, all, free, owed, collected }: { err: 
     <OpsPage title={`${greeting()}, ${mdName(user?.name)}`} sub={todayLong()}>
       {err && <p className="ops-err">{err}</p>}
       <InHero>
-        <HeroFigures testId="md-figures" items={[
+        <HeroFigures testId="md-figures" last={<QuickHeroCard />} items={[
           { label: phone ? 'Waiting for you' : 'Proformas waiting for you', value: asks?.length, note: oldest ? `oldest ${since(oldest)}` : asks ? 'nothing waits' : undefined, to: '/invoice-approvals' },
           { label: phone ? 'Ongoing' : 'Ongoing, sailed', value: ongoing?.length, note: ongoing ? `${plural(boxesOf(ongoing), 'container')} on the way` : undefined, to: '/company?tab=ships&stage=ongoing' },
           ...(month === null ? [] : [{ label: 'Bookings this month', value: month?.n, note: month ? `${month.teu} TEU` : undefined, to: '/company?tab=month' }]),
-          phone ? { label: 'To receive', value: report ? inrShort(sumInr(report.receivable)) : undefined, note: report ? plural(report.receivable.length, 'invoice') : undefined, to: '/company?tab=money' }
-            : { label: 'Agents to settle', value: soa?.length, note: soa ? (debit ? `${plural(debit, 'debit note')} to raise` : 'no debit note to raise') : undefined, to: '/soa' },
         ]} />
       </InHero>
       <DocDropCard />
-      <ProfitCards />
+      <CompanySummary />
 
       <div className="m-stagger grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="md-first-row">
         <Card title={<Counted n={asks?.length}>Proformas for your decision</Counted>} right={<Link className="ops-link" to="/invoice-approvals">Invoicing</Link>}>
@@ -113,10 +111,10 @@ export function MdHome({ err, ready, live, all, free, owed, collected }: { err: 
             : !asks.length ? <MdNote>No proforma waits for you.</MdNote>
               : <Few rows={asks} draw={(r) => <AskRow key={r.id} r={r} out={out} />} />}
         </Card>
-        <Card title={<Counted n={missing?.length}>Sell/buy not put in yet</Counted>} right={<Link className="ops-link whitespace-nowrap" to="/freight?view=rates">Enter rates</Link>}>
+        <Card title={<Counted n={missing?.length}>Sell/buy not put in yet</Counted>} right={<Link className="ops-link whitespace-nowrap" to="/rates?view=missing">Enter rates</Link>}>
           {missing === undefined ? <MdWait /> : missing === null ? <MdNote bad>The rates could not be read just now. Reload to try again.</MdNote>
             : !missing.length ? <MdNote>Every open booking has its buy, sell and freight terms.</MdNote>
-              : <Few rows={missing} more="/freight?view=rates" draw={({ ship: s, gap }) => <MdRow key={s.id} to={`/freight/${s.id}`} title={`${s.ref} · ${mixOfShip(s)}`}
+              : <Few rows={missing} more="/rates?view=missing" draw={({ ship: s, gap }) => <MdRow key={s.id} to={`/freight/${s.id}`} title={`${s.ref} · ${mixOfShip(s)}`}
                 sub={`${s.pol || 'POL'} → ${s.pod_name}${s.stage === 'pipeline' ? (s.etd ? ` · sails ${shortDay(s.etd)}` : '') : s.eta ? ` · ${s.stage === 'ongoing' ? 'arrives' : 'arrived'} ${shortDay(s.stage === 'arrived' ? s.arrivedOn ?? s.eta : s.eta)}` : ''}`} end={<GapPills gap={gap} />} />} />}
         </Card>
         <Card className="md:max-xl:col-span-2" title={<Counted n={soa?.length}>SOA to settle</Counted>} right={<Link className="ops-link" to="/soa">Open SOA</Link>}>

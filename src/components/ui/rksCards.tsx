@@ -21,9 +21,9 @@ const shortDay = (iso: string) => {
 }
 
 /** Plain figures in the hero band, divided by hairlines: no tiles. Each opens its list. */
-export function HeroFigures({ items, testId }: { items: { label: string; value: ReactNode | undefined; note?: ReactNode; tone?: Tone; to?: string; onClick?: () => void }[]; testId?: string }) {
+export function HeroFigures({ items, testId, last }: { /** one more card at the end, such as Quick booking */ last?: ReactNode; items: { label: string; value: ReactNode | undefined; note?: ReactNode; tone?: Tone; to?: string; onClick?: () => void }[]; testId?: string }) {
   return (
-    <div className="rkc-figs" style={{ ['--rkc-n' as string]: items.length }} data-testid={testId}>
+    <div className="rkc-figs" style={{ ['--rkc-n' as string]: items.length + (last ? 1 : 0) }} data-testid={testId}>
       {items.map((f) => {
         const inner = (
           <>
@@ -36,6 +36,7 @@ export function HeroFigures({ items, testId }: { items: { label: string; value: 
           : f.onClick ? <button key={f.label} type="button" className="rkc-fig" onClick={f.onClick}>{inner}</button>
           : <div key={f.label} className="rkc-fig">{inner}</div>
       })}
+      {last}
     </div>
   )
 }

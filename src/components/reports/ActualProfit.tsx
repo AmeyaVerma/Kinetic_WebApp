@@ -66,8 +66,8 @@ export function ActualProfit() {
     if (p.receivables.foreign_currency_open) add('Foreign-currency invoices not counted', p.receivables.foreign_currency_open)
     band(rks ? 'What we owe lines and vendors' : 'Payables (vendor bills not yet paid)')
     add('Open bills', p.payables.open_bills); add('Outstanding', inr(n(p.payables.outstanding_inr)))
-    band('Profit (bookings whose first invoice is in this month)')
-    add('Bookings', p.profit.bookings, rks ? 'only those with every invoice in' : ''); add('Sell', inr(n(p.profit.sell_inr))); add(rks ? 'Cost' : 'Cost: bills already in Zoho', inr(n(p.profit.cost_zoho_inr)))
+    band(rks ? 'Profit (bookings closed in this month)' : 'Profit (bookings whose first invoice is in this month)')
+    add('Bookings', p.profit.bookings, rks ? 'closed, with sell and buy in' : ''); add('Sell', inr(n(p.profit.sell_inr))); add(rks ? 'Cost' : 'Cost: bills already in Zoho', inr(n(p.profit.cost_zoho_inr)))
     add(rks ? 'Profit' : 'Actual profit', inr(n(p.profit.actual_profit_inr)), rks ? 'the same rule as Company report, Profit' : 'sell less the bills already in Zoho')
     if (!rks) { add('Bills not yet in Zoho', inr(n(p.profit.cost_pending_inr))); add('Profit if all bills were counted', inr(n(p.profit.if_all_bills_inr))) }
     if (p.profit.no_rate) add('Dollar lines with no rate (left out of INR)', p.profit.no_rate)
@@ -85,7 +85,7 @@ export function ActualProfit() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-sm font-semibold text-heading">{rks ? 'Actual profit' : 'Actual profit (bills in Zoho)'}</p>
-          <p className="text-xs text-muted">{rks ? <>Bookings with every invoice in, without GST{open ? `; ${open} more are not complete and not counted` : ''}. <Link className="text-link hover:underline" to="/company?tab=profit">Company report, Profit</Link> shows each booking and what is missing.</> : 'Sell less the vendor bills already linked to Zoho, in INR. Bills not yet in Zoho are listed separately, not mixed in. Test bookings are left out.'}</p>
+          <p className="text-xs text-muted">{rks ? <>Closed bookings only, in the month they were closed, without GST{open ? `; ${open} more are open or not complete and not counted` : ''}. <Link className="text-link hover:underline" to="/company?tab=profit">Company report, Profit</Link> shows each booking and what is missing.</> : 'Sell less the vendor bills already linked to Zoho, in INR. Bills not yet in Zoho are listed separately, not mixed in. Test bookings are left out.'}</p>
         </div>
         <CsvButton filename={`actual-profit-by-${by}`} rows={csv} />
       </div>

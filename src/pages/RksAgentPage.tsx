@@ -19,7 +19,7 @@ export function RksAgentPage() {
   const rks = useFfKind() === 'rks'
   // Part E: opened from Master Data > Agents (the Agents menu item goes at RKS), so the way back is the master
   const fromMaster = params.get('from') === 'master' || (rks && access.can('master.agents.view'))
-  const back = fromMaster ? '/master/agents' : '/agents'
+  const back = fromMaster ? '/master/agents' : '/agents?list=agents'
   const allowed = access.can('agents.list.view') || access.can('agents.invoices.view') || (fromMaster && access.can('master.agents.view'))
   const [agent, setAgent] = useState<AgentRow | null | undefined>(undefined)
   const load = useCallback(async () => {

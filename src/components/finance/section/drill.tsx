@@ -8,7 +8,7 @@ import { bookingDocs, bookingProfitOne, bookingsByIds, sumSplit, type BillLite, 
 import { useFinanceFilters, useFinanceNav } from './financeFilters'
 import { FeedView, FinTable, useProfitRule, MoneyText, RuleNote, fmtInr, splitLabel, useFeed } from './ui'
 import { supabase } from '../../../lib/supabaseClient'
-import { NV_PROFIT_RULE } from '../../../lib/profitWords'
+import { NV_PROFIT_RULE, PROFIT_RULE } from '../../../lib/profitWords'
 import { useZohoBooksAccess } from '../../../lib/zohoBooks'
 import { ZohoBooksCard } from '../../rks-booking/ZohoBooksCard'
 import { docStatusLabel, matchLabel, type BooksDoc } from './zohoBooksText'
@@ -70,7 +70,7 @@ export function BookingMoney() {
               </div>
               {booking?.ref && <Link to={`/${booking.mode === 'NVOCC' ? 'nvocc' : 'freight'}/${encodeURIComponent(booking.ref)}?tab=invoicing`} className="ml-auto inline-flex items-center gap-1 rounded-btn border border-border px-3 py-1.5 text-[12px] text-accent hover:bg-surface-head">Open booking <ExternalLink size={12} /></Link>}
             </div>
-            <Panel title="Profit: estimated against actual" note={rks ? (booking?.mode === 'NVOCC' ? `${NV_PROFIT_RULE} Without GST, proformas included.` : note.split(' NVOCC:')[0]) : 'Revenue counts only issued Tax Invoices, Debit and Credit Notes. Cost counts bills matched in Zoho and the Zoho bills that name this booking in their Order Number.'}>
+            <Panel title="Profit: estimated against actual" note={rks ? (booking?.mode === 'NVOCC' ? `${PROFIT_RULE} ${NV_PROFIT_RULE}` : note.split(' NVOCC:')[0]) : 'Revenue counts only issued Tax Invoices, Debit and Credit Notes. Cost counts bills matched in Zoho and the Zoho bills that name this booking in their Order Number.'}>
               <FeedView feed={profit}>
                 {(p) => (!p ? <p className="px-1 py-2 text-[12px] text-text-muted">The profit engine has no line for this booking yet.</p> : (
                   <div className="space-y-2">

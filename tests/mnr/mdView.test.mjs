@@ -14,7 +14,7 @@ for (const p of ['/soa', '/soa/a1/2026-12', '/agents/a1']) assert.equal(simpleRe
 for (const p of ['/customers', '/customers/c1', '/everything', '/fleet', '/fleet/balance', '/documents', '/delivery-orders', '/approvals']) assert.ok(simplePageOpen(p, inv, true) && !simplePageOpen(p, inv), p)
 for (const p of ['/admin/users', '/hr', '/settings', '/master', '/enquiries', '/soap']) assert.ok(!simplePageOpen(p, inv, true), p)
 assert.ok(simplePageOpen('/me', inv, true) && simplePageOpen('/me', inv, false), 'My page: the Sales and Tracker lists (30 Dec)')
-assert.deepEqual(simpleNav(NAV_ITEMS).sort((a, b) => a.rank - b.rank).map((i) => i.labelFor?.rks ?? i.label), ['Home', 'Bookings', 'MNR', 'Local charges', 'Customers', 'Invoicing', 'SOA', 'Company report'])
+assert.deepEqual(simpleNav(NAV_ITEMS).sort((a, b) => a.rank - b.rank).map((i) => i.labelFor?.rks ?? i.label), ['Home', 'Bookings', 'Profit', 'Rates', 'Customers', 'Agents', 'Money', 'Invoicing', 'MNR', 'Local charges', 'SOA', 'Company report'])
 assert.deepEqual(['/reports', '/finance/bank', '/customer-summary', '/company', '/soa', '/home'].map(mdReportOf), ['/reports', '/finance', '/customer-summary', '/company', null, null])
 // the bell: a container past its last day and a KYC request reach the MD at RKS; Kinetic's simple bell and the live alerts stay out
 const n = (type, o = {}) => ({ type, body: null, ...o })

@@ -240,7 +240,7 @@ export function AgreementPanel({ agentId, monthStart }: { agentId: string; month
   return (
     <div className={`${card} space-y-3 p-5 text-sm`}>
       <p className="text-[13px] font-semibold uppercase tracking-wide text-muted">Agreement · read only</p>
-      {file === null && <p className="rounded-md bg-was px-3 py-2 text-wa">No agreement on file. Add it on the agent's profile. <Link to="/agents" className="font-semibold underline">Open Agents</Link></p>}
+      {file === null && <p className="rounded-md bg-was px-3 py-2 text-wa">No agreement on file. Add it on the agent's profile. <Link to="/agents?list=agents" className="font-semibold underline">Open Agents</Link></p>}
       {file && (<div><p className="font-medium">{file.file_name} <span className="text-muted">v{file.version}</span></p><p className="text-xs text-muted">{file.valid_from ? `Valid ${fmtDate(file.valid_from)} to ${file.valid_to ? fmtDate(file.valid_to) : 'open'}` : 'No validity dates set'}</p>
         <button className={`${link} mt-1`} onClick={() => void show()}>{url ? 'Hide agreement' : 'View agreement'}</button>
         {url && <iframe title="Agency agreement" src={url} className="mt-2 h-[28rem] w-full rounded-md border border-line" />}</div>)}

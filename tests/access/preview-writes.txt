@@ -12,6 +12,7 @@ add_tds_letter
 add_vendor
 admin_add_kyc_file
 admin_edit_purchase_invoice
+admin_figure_save
 admin_reset_mfa
 admin_set_kyc_contact
 admin_workbook_drop_column
@@ -43,6 +44,7 @@ bl_si_read_save
 bl_sync_apply
 bl_use_value
 booking_clear_for_reuse
+booking_rate_parts_save
 cfs_apply_preset
 cfs_approvers_set
 cfs_bill_link_set
@@ -81,6 +83,7 @@ container_return_dates
 convert_quotation
 copy_grants
 create_tax_invoice
+customer_terms_save
 decide_bank_match
 decide_bl_draft_inputs
 decide_customer_upload
@@ -114,6 +117,8 @@ fin_line_freight_set
 finish_bank_match
 forget_device
 hide_record
+incentive_mark_paid
+incentive_mark_undo
 invoice_dit_add
 invoice_dit_remove
 invoice_party_add
@@ -246,8 +251,10 @@ purchase_pick_set
 push_subscribe
 push_unsubscribe
 put_back_record
+quick_booking
 raise_document_invoice
 raise_ff_exception
+rates_fill
 readiness_checks
 reclose_booking
 record_bl_label
@@ -389,8 +396,12 @@ staff_kyc_decide
 staff_portal_reply
 statement_create
 submit_quotation
+targets_save
 tds_letter_check
 tick_ff_step
+timeline_add
+timeline_reason
+timeline_remove
 undo_ff_tick
 untick_ff_step
 verify_otp

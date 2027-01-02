@@ -231,8 +231,8 @@ export function NewBookingWizard({ open, onClose, onCreated, draft, fromEnquiry,
         if (r.error) { warn.push(`MSDS (${r.error.message})`); await supabase.storage.from('booking-documents').remove([p]) }
       }
     }
-    // change 6 at Kinetic: a booking made from an enquiry is linked back to it and the enquiry marked Won (Admin only: the table refuses staff)
-    if (enquiry && admin) {
+    // change 6 at Kinetic: a booking made from an enquiry is linked back to it and the enquiry marked Won
+    if (enquiry) {
       const l = await linkEnquiryToNvocc(enquiry.id, dbId, me?.name ?? null)
       const which = enquiry.no ? `enquiry ${enquiry.no}` : 'the enquiry'
       if (l.error) warn.push(`the link to ${which} (${l.error})`)

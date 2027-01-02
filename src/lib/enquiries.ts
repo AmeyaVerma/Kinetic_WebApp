@@ -3,16 +3,18 @@ import { useAuthStore } from '../store/useAuthStore'
 import { teuOfType } from '../components/reports/ops/teu'
 
 /**
- * Enquiries (RKS change 6, 19 Dec; SQL 1560). Admin only: the tables refuse every other login, so nothing here is ever shown
- * to staff. An enquiry is the pre-booking record: who asked, for which lane, which boxes, which agent, the rate we quoted,
+ * Enquiries (RKS change 6, 19 Dec; SQL 1560). Since SQL 4087 (January change 35) staff who open the list of bookings record them and their result; only an
+ * Admin deletes one, and the reports stay with Admins. An enquiry is the pre-booking record: who asked, for which lane, which boxes, which agent, the rate we quoted,
  * and whether it was Won (and became a booking) or Lost (and why).
  */
 
 export type EnquiryStatus = 'Open' | 'Won' | 'Lost'
-export type LossReason = 'rate' | 'no_equipment' | 'no_space' | 'customer_dropped' | 'agent_not_confirmed'
+export type LossReason = 'rate' | 'transit_time' | 'no_reply' | 'no_equipment' | 'no_space' | 'customer_dropped' | 'agent_not_confirmed'
 
 export const LOSS_REASONS: { key: LossReason; label: string }[] = [
-  { key: 'rate', label: "Rate didn't work" },
+  { key: 'rate', label: 'Rate' },
+  { key: 'transit_time', label: 'Transit time' },
+  { key: 'no_reply', label: 'No reply from us in time' },
   { key: 'no_equipment', label: 'No equipment' },
   { key: 'no_space', label: 'No space or vessel' },
   { key: 'customer_dropped', label: 'Customer dropped it' },

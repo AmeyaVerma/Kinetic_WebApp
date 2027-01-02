@@ -1,3 +1,4 @@
+import { ChangesCard } from '../timeline/ChangesCard'
 import { bounceStep } from '../../lib/touches'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useCloseAsked, useLcVersion } from './klLcVersion'
@@ -324,6 +325,7 @@ export function KlLifecycleView({ booking, allocated, papersIn, papersOf, hasPap
           {!boxNos.length && <p className="bk-muted mt-2 text-[12px]">Container steps open once boxes are on the booking (Container info).</p>}
           {msg && <p className={`bk-note mt-3 ${msg.bad ? 'bk-note-danger' : 'bk-note-ok'}`} role="status">{msg.text}</p>}
         </BkCard>
+        {booking.dbId && <ChangesCard booking={booking.dbId} mayType />}
 
         {sections.map(({ key: g, title, list, stage }) => {
           if (!list.length) return null

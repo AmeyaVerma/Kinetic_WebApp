@@ -1,10 +1,10 @@
 import { DocDropCard } from '../home/DocDropCard'
-import { ProfitCards } from '../profit/ProfitCards'
+import { CompanySummary } from '../figures/CompanySummary'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { inrShort, type Report } from '../../lib/companyReport'
 import { loadPorts } from '../../lib/localCharges'
-import { mdMargin } from '../../lib/mdHomeKl'
+import { closedProfit } from '../../lib/mdHomeKl'
 import { mdName, ratesMissing } from '../../lib/mdHome'
 import { useRatesMissing } from '../../lib/ratesMissing'
 import { useMdParts, useSimpleView } from '../../lib/simpleView'
@@ -20,6 +20,7 @@ import { Pill } from '../ops/UrgentList'
 import { useCompanyReport } from '../ops/useCompanyReport'
 import { useMis } from '../ops/useMis'
 import { InHero } from '../ui/heroSlot'
+import { QuickHeroCard } from '../quick/QuickParts'
 import { HeroFigures } from '../ui/rksCards'
 import { AskRow, Counted, Few, greeting, readAsks, readOwed, todayLong, useRead } from './MdHome'
 import { CountRows, MdAgentsCard, MdFreightCard, MdNvoccCard, type GoRow } from './MdGoingOn'
@@ -41,18 +42,18 @@ function Page({ report, mis, failed }: { report?: Report; mis?: ReturnType<typeo
   const user = useCurrentUser(), parts = useMdParts()
   const ym = report?.today.slice(0, 7) ?? ''
   const m = useMemo(() => (mis ? mis.month(ym) : undefined), [mis, ym]), customers = useMemo(() => (mis ? mis.customers(ym).filter((c) => c.teu || c.sales) : undefined), [mis, ym])
-  const margin = report && mdMargin(report, ym)
+  const profit = report && closedProfit(report, ym)
   return (
     <OpsPage title={`${greeting()}, ${mdName(user?.name)}`} sub={todayLong()}>
       <InHero>
-        <HeroFigures testId="md-figures" items={[
+        <HeroFigures testId="md-figures" last={<QuickHeroCard />} items={[
           { label: 'Sales this month', value: m ? inrShort(m.sales) : failed ? '—' : undefined, note: m ? `${plural(m.salesN - m.creditN, 'invoice')}${m.creditN ? ` less ${plural(m.creditN, 'credit note')}` : ''}, without GST` : undefined, to: '/company?tab=mis' },
-          { label: 'Margin', value: margin ? (margin.n ? inrShort(margin.inr) : margin.of ? 'Costs not in' : '—') : failed ? '—' : undefined, note: margin ? (!margin.of ? 'nothing sailed this month' : margin.n ? `on ${margin.n} of ${plural(margin.of, 'booking')} sailed this month${margin.n < margin.of ? ', costs of the others not in' : ''}` : `on ${plural(margin.of, 'booking')} sailed this month`) : undefined, to: `/company?tab=profit&m=${ym}` },
+          { label: 'Profit this month', value: profit ? (profit.n ? inrShort(profit.inr) : profit.of ? 'Rates missing' : '—') : failed ? '—' : undefined, note: profit ? (!profit.of ? 'no booking closed this month' : profit.n === profit.of ? `on ${plural(profit.of, 'booking')} closed this month` : `on ${profit.n} of ${plural(profit.of, 'booking')} closed this month, rates of the others missing`) : undefined, to: `/company?tab=profit&m=${ym}` },
           { label: 'TEU booked', value: m ? m.teu : failed ? '—' : undefined, note: m ? plural(m.booked.length, 'new booking') : undefined, to: '/company?tab=mis' },
         ]} />
       </InHero>
       <DocDropCard />
-      <ProfitCards />
+      <CompanySummary />
       {failed && <p className="ops-err" role="alert">The figures of the month could not be read just now. Reload to try again.</p>}
       {parts.includes('agents') && <AgentDueNote compact />}
       <div className="m-stagger grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="md-first-row">

@@ -8,7 +8,7 @@ import { useCompanyBrand } from '../../../lib/useCompanyBrand'
 import { useAuthStore } from '../../../store/useAuthStore'
 import { inrShort, sumInr, type Report } from '../../../lib/companyReport'
 import { fundsOf } from '../../../lib/companyFunds'
-import { change, headOf, inrWord, lookAt, monthName, payNote, ymAdd, ymWord, type Mis } from '../../../lib/misReport'
+import { change, closedWord, headOf, inrWord, lookAt, monthName, payNote, ymAdd, ymWord, type Mis } from '../../../lib/misReport'
 import { misPdf, misSheet } from '../../../lib/misFiles'
 import { downloadXlsx } from '../../../lib/dsrDownload'
 import { dmy } from '../../../lib/officeExpenses'
@@ -85,10 +85,10 @@ export function MisTab({ r, sp, set }: { r: Report; sp: URLSearchParams; set: (k
       <Tile label="Arrival to DO" value={pa ? `${pa.days} days` : 'None yet'} now={pa?.days ?? null} last={pb?.days ?? null} was={() => last} running={run} less />
     </div>
     <div className="mis-g2">
-      <Both title="Where the money went" name="Where the money went" sub={`${monthName(ym)}${run ? ' so far' : ''}, without GST`} chart={steps.length ? <><Fall steps={steps} label="Sales, what it cost and what is left" />{a.margin === null && <p className="mis-mut">{r.noBills ? 'No line or vendor bill is in the ERP, so costs are not known.' : 'No line or vendor bill of this month is in yet.'}</p>}{a.margin !== null && a.office === null && !a.one && <p className="mis-mut">No office expense is typed for this month.</p>}{a.margin === null && a.staff !== null ? <p className="mis-mut">Staff salaries: {inrWord(a.staff)}</p> : payNote(a) && <p className="mis-mut">{payNote(a)}</p>}</> : <p className="mis-mut py-8">No invoice is made in this month.</p>}
+      <Both title="Profit and office costs" name="Profit and office costs" sub={closedWord(a, ym)} chart={steps.length ? <><Fall steps={steps} label="Profit of closed bookings, office costs and what is left" />{a.margin !== null && a.office === null && !a.one && <p className="mis-mut">No office expense is typed for this month.</p>}{payNote(a) && <p className="mis-mut">{payNote(a)}</p>}</> : <p className="mis-mut py-8">{a.shut ? 'No closed booking of this month has its sell and buy entered yet.' : 'No booking was closed in this month.'}</p>}
         table={<Table heads={['Figure', 'Amount']} rows={steps.map((s) => [s.name, <b key="v">{signed(s.v)}</b>])} />} />
       <Both title="Sales and costs" name="Sales and costs" chart={<><p className="-mt-2 mb-2 flex flex-wrap gap-x-3.5 gap-y-1"><span><span className="mis-key" style={{ background: 'var(--mis-sales)' }} aria-hidden="true" />Sales</span><span><span className="mis-key" style={{ background: 'var(--mis-cost)' }} aria-hidden="true" />Lines and vendors</span><span className="mis-mut">{u.word}, last {mis.trend.length} month{mis.trend.length === 1 ? '' : 's'}</span></p><Pairs months={mis.trend} at={ym} label="Sales and costs by month" /></>}
-        table={<Table many heads={['Month', 'Sales', 'Lines and vendors', 'Office', 'Staff salaries']} rows={mis.trend.map((m) => [ymWord(m.ym, false), m.salesN ? inrWord(m.sales) : 'None', m.buysN ? inrWord(m.buys) : 'Not entered', m.both !== null ? inrWord(m.both) : m.office === null ? 'Not typed' : inrWord(m.office), m.both !== null ? 'In office' : m.staff === null ? 'Not entered' : inrWord(m.staff)].map((x) => (/\d/.test(x) ? x.replace(/ /g, '\u00a0') : x)))} />} />
+        table={<Table many heads={['Month', 'Sales', 'Lines and vendors', 'Profit, closed bookings', 'Office', 'Staff salaries']} rows={mis.trend.map((m) => [ymWord(m.ym, false), m.salesN ? inrWord(m.sales) : 'None', m.buysN ? inrWord(m.buys) : 'Not entered', m.margin === null ? 'None' : inrWord(m.margin), m.both !== null ? inrWord(m.both) : m.office === null ? 'Not typed' : inrWord(m.office), m.both !== null ? 'In office' : m.staff === null ? 'Not entered' : inrWord(m.staff)].map((x) => (/\d/.test(x) ? x.replace(/ /g, '\u00a0') : x)))} />} />
     </div>
     <div className="mis-g2">
       <Ages title="Customers owe us" rows={mis.owedAge} to="/company?tab=money" today={r.today} />
@@ -104,6 +104,6 @@ export function MisTab({ r, sp, set }: { r: Report; sp: URLSearchParams; set: (k
         <p className="mis-mut mt-3 text-[12px]">Before GST that is claimed back.</p></Box>
       <Box title="What to look at" sub={`As on ${dmy(r.today)}`}>{look.length ? <ul className="mis-look">{look.map((l) => <li key={l.key}><Link to={l.to}><span><b className="font-semibold">{l.bold}</b> {l.text}</span></Link></li>)}</ul> : <p className="mis-mut mt-2">Nothing needs a look.</p>}</Box>
     </div>
-    <p className="px-1 text-[12px]" style={{ color: 'var(--text-2)' }}>Sales and costs count in the month of their invoice or bill date, without GST. {sumInr(r.group) ? 'What group companies owe is left out. ' : ''}Salaries count in the month they are for, as one total that only Admins see.</p>
+    <p className="px-1 text-[12px]" style={{ color: 'var(--text-2)' }}>Profit counts only closed bookings, in the month they were closed. Sales and costs count in the month of their invoice or bill date, without GST. {sumInr(r.group) ? 'What group companies owe is left out. ' : ''}Salaries count in the month they are for, as one total that only Admins see.</p>
   </>
 }

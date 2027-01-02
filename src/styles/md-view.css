@@ -9,14 +9,23 @@
 /* the last item keeps clear of the screen's edge */
 @media (max-width: 1279px) { .rks-mainnav.md-slide::after { content: ''; flex: 0 0 14px; align-self: stretch; } }
 
-/* E5: Kinetic's menu keeps its place beside the search box (switch menu_fit). On a laptop the box is its magnifier until it is used; what still does not fit fades out at the
+/* E5: Kinetic's menu (and since January RKS's Admin and MD menu) keeps its place beside the search box (switch menu_fit). On a laptop the box is its magnifier until it is used; what still does not fit fades out at the
    side, slides, and has an arrow that says there is more. */
 @media (min-width: 1280px) and (max-width: 1679px) {
-  html[data-tenant='kinetic'][data-tenant] .rks-topnav.menu-fit .rks-search { min-width: 2.75rem !important; max-width: 2.75rem !important; transition: max-width 160ms ease; }
-  html[data-tenant='kinetic'][data-tenant] .rks-topnav.menu-fit .rks-search:is(:focus-within, :has(input:not(:placeholder-shown))) { min-width: 15rem !important; max-width: 15rem !important; }
-  html[data-tenant='kinetic'][data-tenant] .rks-topnav.menu-fit .rks-search:not(:focus-within):has(input:placeholder-shown) input { cursor: pointer; width: 2.75rem; padding-left: 0; padding-right: 0; }
-  html[data-tenant='kinetic'][data-tenant] .rks-topnav.menu-fit .rks-search:not(:focus-within):has(input:placeholder-shown) div { min-width: 0; max-width: 2.75rem !important; }
-  html[data-tenant='kinetic'][data-tenant] .rks-topnav.menu-fit .rks-search:not(:focus-within) input::placeholder { color: transparent !important; }
+  html:is([data-tenant='kinetic'], [data-tenant='rks'])[data-tenant] .rks-topnav.menu-fit .rks-search { min-width: 2.75rem !important; max-width: 2.75rem !important; transition: max-width 160ms ease; }
+  html:is([data-tenant='kinetic'], [data-tenant='rks'])[data-tenant] .rks-topnav.menu-fit .rks-search:is(:focus-within, :has(input:not(:placeholder-shown))) { min-width: 15rem !important; max-width: 15rem !important; }
+  html:is([data-tenant='kinetic'], [data-tenant='rks'])[data-tenant] .rks-topnav.menu-fit .rks-search:not(:focus-within):has(input:placeholder-shown) input { cursor: pointer; width: 2.75rem; padding-left: 0; padding-right: 0; }
+  html:is([data-tenant='kinetic'], [data-tenant='rks'])[data-tenant] .rks-topnav.menu-fit .rks-search:not(:focus-within):has(input:placeholder-shown) div { min-width: 0; max-width: 2.75rem !important; }
+  html:is([data-tenant='kinetic'], [data-tenant='rks'])[data-tenant] .rks-topnav.menu-fit .rks-search:not(:focus-within) input::placeholder { color: transparent !important; }
+}
+/* January change 14: the MD's twelve items stand on one row from a 1366 laptop up */
+@media (min-width: 1280px) and (max-width: 1679px) {
+  html:is([data-tenant='kinetic'], [data-tenant='rks'])[data-tenant][data-shell] .rks-topnav.menu-md .rks-mainnav { gap: 1px !important; margin-left: 0; }
+  html:is([data-tenant='kinetic'], [data-tenant='rks'])[data-tenant][data-shell] .rks-topnav.menu-md .rks-mainnav .rks-nav-link { font-size: 13px; gap: 3px; padding-left: 7px !important; padding-right: 7px !important; }
+}
+@media (min-width: 1280px) and (max-width: 1399.98px) {
+  html[data-tenant='kinetic'][data-tenant][data-shell] .rks-topnav.menu-md .rks-mainnav { gap: 0 !important; }
+  html[data-tenant='kinetic'][data-tenant][data-shell] .rks-topnav.menu-md .rks-mainnav .rks-nav-link { padding-left: 6px !important; padding-right: 5.5px !important; }
 }
 .rks-nav-more > button { display: none; }
 .rks-mainnav[data-more='right'] + .rks-nav-more > button, .rks-mainnav[data-more='both'] + .rks-nav-more > button { display: inline-flex; }

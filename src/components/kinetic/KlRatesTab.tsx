@@ -12,6 +12,7 @@ import { BkCard, amount } from '../rks-booking/ui'
 import { Button } from '../ui/Button'
 import { Select, TextInput } from '../ui/Field'
 import { isOceanLine } from '../../lib/freightSell'
+import { loadRateParts } from '../../lib/rateParts'
 import { ItemPickField } from '../invoicing/ItemSearch'
 import { KlSlotCostCard } from './KlSlotCostCard'
 import { isSlotLine, realMargin, slotBoxCounts, usdEq } from '../../pages/kinetic/klSlotRules'
@@ -57,13 +58,13 @@ export function KlRatesTab({ booking, onPrefill, toIt }: { booking: Booking; onP
   const fetchCharges = useDataStore((s) => s.fetchCharges)
   const [busy, setBusy] = useState(false)
   const [data, setData] = useState<{ lines: KlCostLine[]; fromTable: boolean; error: string | null } | null>(null)
-  const [tick, setTick] = useState(0), [per, setPer] = useState<Record<string, number>>({})
+  const [tick, setTick] = useState(0), [per, setPer] = useState<Record<string, number>>({}), [inc, setInc] = useState(0)
   const reload = useCallback(() => setTick((n) => n + 1), [])
   useEffect(() => {
     if (!booking.dbId || !seesAmounts) return
     let live = true
     void loadCostLines(booking.dbId).then((r) => { if (live) setData(r) })
-    if (admin) void loadPerBox(booking.dbId).then((r) => { if (live) setPer(r) })
+    if (admin) { void loadPerBox(booking.dbId).then((r) => { if (live) setPer(r) }); void loadRateParts({ nv: booking.dbId }).then((r) => { if (live) setInc(r.incentive ?? 0) }) }
     return () => { live = false }
   }, [booking.dbId, seesAmounts, admin, tick])
 
@@ -106,7 +107,11 @@ export function KlRatesTab({ booking, onPrefill, toIt }: { booking: Booking; onP
     return { sell, buy, profit: sell - buy }
   }, [lines])
   // 2510: the real margin splits the slot cost out of the buy side (Admin only)
-  const real = useMemo(() => realMargin(lines, usdEq, boxes), [lines, boxes])
+  const real = useMemo(() => {
+    const m = realMargin(lines, usdEq, boxes), o = lines.find((l) => l.type === 'sell' && isOceanLine(l.name)), off = usdEq(inc * Math.max(1, boxes), o?.currency ?? 'USD') // January change 1: no incentive in the margin
+    const margin = m.margin - off
+    return { ...m, margin, perBox: boxes > 0 ? margin / boxes : null, pct: m.sell > 0 ? (margin / m.sell) * 100 : null }
+  }, [lines, boxes, inc])
 
   const box = useRef<HTMLDivElement>(null), went = useRef(false)
   useEffect(() => { if (toIt && data && !went.current) { went.current = true; setTimeout(() => box.current?.scrollIntoView({ block: 'start' }), 400) } }, [toIt, data])

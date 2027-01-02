@@ -1,5 +1,5 @@
 import { AllDoneShip } from '../ui/doneMotion'
-import { ProfitCards } from '../profit/ProfitCards'
+import { CompanySummary } from '../figures/CompanySummary'
 import { DocDropCard } from '../home/DocDropCard'
 import { LinkSuggestionsCard, useLinkSuggestions } from '../finance/LinkSuggestions'
 import { Siren } from 'lucide-react'
@@ -10,6 +10,7 @@ import { withWish } from '../../lib/season'
 import { useFreightRights } from '../../lib/access'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, type NavigateFunction } from 'react-router-dom'
+import { QuickButton } from '../quick/QuickParts'
 import { InHero } from '../ui/heroSlot'
 import { ActionList, CountList, HeroFigures, Meters, MoreRows, SplitBar, WeekStrip } from '../ui/rksCards'
 import { Card, OpsPage, AdminOnly } from './ui'
@@ -223,6 +224,7 @@ export function RksAdminHome(p: {
     <OpsPage title={`${greetingNow()}${p.first ? `, ${p.first}` : ''}`} sub={todayLongNow()}
       actions={p.kl ? p.kl.actions : <>
         {p.cards.admin && !simple && <button type="button" className="ops-btn" onClick={() => p.nav('/enquiries?new=1')} data-testid="home-add-enquiry">Add enquiry</button>}
+        {p.canBook && <QuickButton />}
         {p.canBook && <button type="button" className="ops-btn ops-btn-primary" onClick={() => p.nav('/freight?new=1')}>New booking</button>}
       </>}>
       {p.err && <p className="ops-err">{p.err}</p>}
@@ -231,7 +233,7 @@ export function RksAdminHome(p: {
       </InHero>
       <DocDropCard />
       {/* siddharth, 30 Dec: the four profit cards, Admins only */}
-      {p.cards.admin && <ProfitCards />}
+      {p.cards.admin && <CompanySummary />}
       {!!passes.rows?.some((x) => x.status === 'Open') && <Card title="Passed between colleagues"><div className="space-y-2 px-5 pb-4" data-testid="home-passes">{passes.rows.filter((x) => x.status === 'Open').map((x) => <PassLine key={x.id} p={x} withRef />)}</div></Card>}
       {/* at Kinetic too with the one Home: it is silent while Kinetic has no Zoho connection */}
       {!simple && (!p.kl || !!one) && <ZohoLateNote />}
