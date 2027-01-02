@@ -1,0 +1,7 @@
+/* Alerts (January change 34): the line on Home, and the coloured edge of each list */
+.al-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; border: 1px solid var(--border); border-left-width: 4px; border-radius: 14px; background: var(--surface); padding: 11px 16px; font-size: 13.5px; line-height: 19px; color: var(--text-2); }
+.al-strip b { font-size: 15px; font-weight: 600; color: var(--text); } .al-strip.on { border-left-color: var(--oex-rd); } .al-strip .cf-open { margin: 0 0 0 auto; padding: 0; white-space: nowrap; }
+.al-strip:hover { border-color: var(--accent); } .al-strip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.al-red, .al-amber { position: relative; align-self: start; } :is(.al-red, .al-amber)::before { content: ''; position: absolute; z-index: 1; left: 0; top: 16px; bottom: 16px; width: 4px; border-radius: 0 4px 4px 0; background: var(--oex-rd); pointer-events: none; } .al-amber::before { background: var(--oex-am); }
+html[data-tenant]:not(#x) .al-red td.cf-down { color: var(--oex-rd); }
+.al-floor { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; } .al-floor .oex-box { width: 84px; text-align: right; }

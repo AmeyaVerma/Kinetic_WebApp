@@ -2,6 +2,12 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Alerts
+Built in Kin/Rks Dev (`kr/170`). January change 34, RKS and Kinetic, Admins only. Goes live after `kr/169`.
+- **170** Alerts, opened from Home: open bookings below the margin floor an Admin sets, customers with no booking in 30 days, Outstanding over the credit limit, and line invoices above buy + rebate. Home says how many of each in one line.
+**Live steps:** the website only.
+**Roll back:** revert the merge.
+
 ## (waiting for approval) Targets and Concentration
 Built in Kin/Rks Dev (`kr/169`). January changes 37 and 38, RKS and Kinetic, Admins only. Goes live after `kr/168`.
 - **169** Targets, opened from Profit: how far TEUs, closed freight profit and invoices raised are against the target of the month, the quarter or the financial year, and a TEU target per customer. An Admin types them. Concentration: the share of each customer in TEUs and in closed freight profit, and of each line and agent in TEUs, with a sentence on top when one name carries more than half.
