@@ -8,6 +8,7 @@ import { isFx } from '../finance/section/fxFinance'
 import { plural } from '../ops/format'
 import { ProfitCards } from '../profit/ProfitCards'
 import { AdminOnlyTag, useIsAdminView } from '../ui/AdminOnlyTag'
+import { AlertsStrip } from './AlertsStrip'
 import { FileButtons } from './FigTable'
 import { FigCard, SpanPicker, spanLine } from './FigCard'
 import { useCompanyFigures, useSpan } from './useFigures'
@@ -57,6 +58,7 @@ function Summary({ only }: { only?: 'profit' }) {
   return <section aria-label="Company summary" className="space-y-4" data-testid="company-summary">
     {head}
     {!only && <>
+      <AlertsStrip d={d} />
       <div className="cf-row cf-6" data-testid="summary-row">
         <FigCard loading={wait} label="Closed bookings" value={f?.closed.length} deltas={vs((x) => x.closed.length, 'bookings')} sub={f ? `${f.counted.length} with rates` : ''} to={go('closed')} open="Open" testId="sum-closed" />
         <FigCard loading={wait} label="Freight profit" value={f && f.n ? us(f.usd) : null} blank="None yet" tone={f?.n ? profitTone(f.usd) : ''} deltas={vs((x) => (x.n ? x.usd : null), 'usd')} sub={f ? `${f.teu} TEUs` : ''} to={go('freight')} open="Open" testId="sum-freight" />

@@ -161,7 +161,7 @@ export function RksTopNav() {
   useEffect(() => setSearchOpen(false), [pathname])
   // the MD's bar has no to-do list: it is staff work (22 Dec)
   const simple = useSimpleView()
-  const klOn = kind === 'kinetic' ? klActivePath(pathname, search, klVisible) : null
+  const klOn = kind === 'kinetic' ? klActivePath(pathname === '/alerts' ? '/home' : pathname, search, klVisible) : null
   // the simple view keeps Invoicing (his approvals) on the main row, so its number shows there
   const toApprove = useInvoiceApprovalCount()
   const { nav: navRef, pill } = useNavPill(kind === 'kinetic', pathname)
@@ -174,7 +174,7 @@ export function RksTopNav() {
     : RKS_NAV_GROUPS.map((g) => ({ ...g, items: visible.filter((i) => (i.group ?? 'control') === g.key).sort(byNavRank) })).filter((g) => g.items.length)
   // the MD's row holds two addresses of the bookings page (Bookings and Rates), and at Kinetic his approvals and agents belong to Invoicing and SOA
   const own = kind === 'kinetic' ? groups.flatMap((g) => g.items).find((i) => (i as { also?: string[] }).also?.some((p) => isOn(pathname, p)))?.path : null
-  const mdOn = !md ? null : mdReportOf(pathname) ? '/company' : rowActive(groups.flatMap((g) => g.items.map((i) => i.path)), pathname, search) ?? own ?? ''
+  const mdOn = !md ? null : pathname === '/alerts' ? '/home' : mdReportOf(pathname) ? '/company' : rowActive(groups.flatMap((g) => g.items.map((i) => i.path)), pathname, search) ?? own ?? ''
   const navN = groups.reduce((n, g) => n + g.items.length, 0) // the items come in once the person's rights are read, so the row is placed again then
   useMoreHint(navRef, `${pathname} ${navN}`, md || fit)
   // every person's row, not only the MD's: on Finance and Control pages the open item stood out of sight at the right on a phone
@@ -191,7 +191,7 @@ export function RksTopNav() {
       <nav ref={navRef} aria-label="Main" className={`rks-mainnav ${md || fit ? 'md-slide' : ''}`} data-testid="rks-mainnav">
         {kind === 'kinetic' && <span ref={pill} aria-hidden="true" className="kl-nav-pill" />}
         {groups.map((g) => (g.inline || !g.title || g.items.length === 1)
-          ? g.items.map((i) => <NavLink key={i.path} to={i.path} className={({ isActive }) => `rks-nav-link shrink-0 ${(mdOn !== null ? mdOn === i.path : klOn ? klOn === i.path : isActive) ? 'is-active' : ''}`}>{label(i)}{i.path === APPROVALS_PATH && <WaitingChip n={toApprove} />}</NavLink>)
+          ? g.items.map((i) => <NavLink key={i.path} to={i.path} className={({ isActive }) => `rks-nav-link shrink-0 ${(mdOn !== null ? mdOn === i.path : klOn ? klOn === i.path : isActive || (i.path === '/home' && pathname === '/alerts')) ? 'is-active' : ''}`}>{label(i)}{i.path === APPROVALS_PATH && <WaitingChip n={toApprove} />}</NavLink>)
           : <NavGroup key={g.key} title={g.title ?? ''} items={g.items} on={kind === 'kinetic' ? klOn : undefined} />)}
       </nav>
       {/* E5: what does not fit is one press away; a keyboard reaches every item in the row itself, so the arrow is for the mouse and the finger */}

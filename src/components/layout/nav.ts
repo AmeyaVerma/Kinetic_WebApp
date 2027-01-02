@@ -215,4 +215,4 @@ export function klActivePath(pathname: string, search = '', /** the items this p
 }
 
 /** Kinetic pages guarded as Admin only on top of their ticks (row 003c). Agency agreements and Finance were Admin only already. */
-export const KL_ADMIN_ONLY_PATHS = ['/soa', '/admin/users', '/people', '/hr', '/agreements', '/company', '/profit', '/rates', '/money']
+export const KL_ADMIN_ONLY_PATHS = ['/soa', '/admin/users', '/people', '/hr', '/agreements', '/company', '/profit', '/rates', '/money', '/alerts']

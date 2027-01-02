@@ -57,6 +57,7 @@ const KlMnrBookingPage = lazy(() => import('./pages/mnr/KlMnrBookingPage').then(
 const MnrBookingPage = lazy(() => import('./pages/mnr/MnrBookingPage').then((m) => ({ default: m.MnrBookingPage })))
 const ContainerPositionReportPage = lazy(() => import('./pages/mnr/ContainerPositionReportPage').then((m) => ({ default: m.ContainerPositionReportPage })))
 const QuickBookingPage = lazy(() => import('./pages/rks/QuickBookingPage').then((m) => ({ default: m.QuickBookingPage })))
+const AlertsPage = lazy(() => import('./pages/rks/AlertsPage').then((m) => ({ default: m.AlertsPage })))
 const MoneyPage = lazy(() => import('./pages/rks/MoneyPage').then((m) => ({ default: m.MoneyPage })))
 const AgentsRoot = lazy(() => import('./pages/rks/AgentFiguresPage').then((m) => ({ default: m.AgentsRoot })))
 const CustomersRoot = lazy(() => import('./pages/rks/CustomerFiguresPage').then((m) => ({ default: m.CustomersRoot })))
@@ -530,6 +531,7 @@ export default function App() {
           <Route path="/quick-booking" element={<QuickBookingPage />} />
           <Route path="/profit" element={<ProfitPage />} />
           <Route path="/money" element={<MoneyPage />} />
+          <Route path="/alerts" element={<AlertsPage />} />
           <Route path="/company" element={<CompanyReportPage />} />
           <Route path="/customer-summary" element={<CustomerSummaryPage />} />
           {/* RKS Finance section: RKS only; Admin, or staff with Finance boxes in Detailed access (FinanceGuard turns everyone else away). */}
