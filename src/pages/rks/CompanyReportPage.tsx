@@ -13,9 +13,12 @@ import { EmptyOffloadCard, useEmptyOffload } from '../../components/ops/EmptyOff
 import { IcdPendencyCard, useIcdPendency } from '../../components/ops/IcdPendency'
 import { Pill, Ref, UrgentList } from '../../components/ops/UrgentList'
 import { useCompanyReport } from '../../components/ops/useCompanyReport'
-import { fmtDay, plural } from '../../components/ops/format'
+import { fmtDay, plural, todayIso } from '../../components/ops/format'
 import { MdRow } from '../../components/md/MdRow'
 import { DocPdf, docOf, type DocToOpen } from '../../components/md/DocPdf'
+import { SpanPicker, spanLine } from '../../components/figures/FigCard'
+import { useSpan } from '../../components/figures/useFigures'
+import type { RepTab } from './ReportTabs'
 import { useMdView, useSimpleView } from '../../lib/simpleView'
 import { slideTo } from '../../lib/slideRow'
 import { portShown } from '../../lib/portDisplay'
@@ -35,9 +38,11 @@ import { closedIn, closedProfit } from '../../lib/mdHomeKl'
  * Company report (Siddharth, 23 Dec, for Capt. Khurana: "he needs to manage funds, inform customers, overlook everything going on, just
  * through the system"). Overview says everything in one screen; each other tab is one full report. All rules are in lib/companyReport.ts.
  */
+const ReportTabs = lazy(() => import('./ReportTabs').then((m) => ({ default: m.ReportTabs })))
+const REP: Record<RepTab, string> = { lines: 'Line statistics', lanes: 'Lane statistics', map: 'Trade lane map', turn: 'Turnaround', free: 'Free days and detention' }
 const MisTab = lazy(() => import('../../components/reports/mis/MisTab').then((m) => ({ default: m.MisTab })))
-type Tab = 'all' | 'mis' | 'ships' | 'money' | 'funds' | 'profit' | 'bldo' | 'month' | 'boxes'
-const TABS: { id: Tab; label: string }[] = [{ id: 'all', label: 'Overview' }, { id: 'mis', label: 'MIS' }, { id: 'ships', label: 'Shipments' }, { id: 'money', label: 'Money' }, { id: 'funds', label: 'Funds' }, { id: 'profit', label: 'Profit' }, { id: 'bldo', label: 'BL and DO' }, { id: 'month', label: 'Month' }, { id: 'boxes', label: 'Containers' }]
+type Tab = 'all' | 'mis' | 'ships' | 'money' | 'funds' | 'profit' | 'bldo' | 'month' | 'boxes' | RepTab
+const TABS: { id: Tab; label: string }[] = [{ id: 'all', label: 'Overview' }, { id: 'mis', label: 'MIS' }, { id: 'ships', label: 'Shipments' }, { id: 'lines', label: 'Lines' }, { id: 'lanes', label: 'Lanes' }, { id: 'map', label: 'Map' }, { id: 'turn', label: 'Turnaround' }, { id: 'free', label: 'Free days' }, { id: 'money', label: 'Money' }, { id: 'funds', label: 'Funds' }, { id: 'profit', label: 'Profit' }, { id: 'bldo', label: 'BL and DO' }, { id: 'month', label: 'Month' }, { id: 'boxes', label: 'Containers' }]
 const day = (d: string | null | undefined) => (d ? fmtDay(d) : '—')
 const link = 'font-semibold text-link hover:underline'
 const muted = 'text-[12.5px] text-text-muted'
@@ -415,12 +420,14 @@ export function CompanyReportPage() {
   const company = useAuthStore((s) => s.companies.find((c) => c.id === s.activeCompanyId)?.name ?? '')
   const [sp, setSp] = useSearchParams()
   const r = useCompanyReport(admin), [msg, setMsg] = useState('')
+  const { span, set: setSpan, query } = useSpan()
   const md = useMdView(), tabRow = useRef<HTMLDivElement>(null), at = sp.get('tab')
   useLayoutEffect(() => { if (md) return slideTo(tabRow.current?.querySelector<HTMLElement>('[role="tablist"]') ?? null, '[aria-selected="true"]') }, [md, at])
   if (!admin) return <Navigate to="/home" replace />
   const tab = (TABS.some((t) => t.id === sp.get('tab')) ? sp.get('tab') : 'all') as Tab
   const set = (k: Record<string, string | null>) => { const n = new URLSearchParams(sp); for (const [a, b] of Object.entries(k)) if (b === null) n.delete(a); else n.set(a, b); setSp(n, { replace: true }) }
-  const pick = (t: Tab) => setSp(t === 'all' ? {} : { tab: t })
+  // the period goes along from one tab with a period to the next
+  const pick = (t: Tab) => { const n: Record<string, string> = t === 'all' ? {} : { tab: t }; if (t in REP) for (const k of ['period', 'pfrom', 'pto']) { const v = sp.get(k); if (v) n[k] = v } setSp(n) }
   const save: Save = (title, cols, rows) => { void downloadXlsx({ title, ...(rks ? sheetBrand('RKS Global Logistics') : sheetBrand(company, logo)), heading: [title, `As on ${r ? fmtDay(r.today) : ''}`], noGroups: true, cols: cols.map((label) => ({ label, group: 'Report' })), rows: rows.map((x) => x.map((v) => (v === null || v === undefined || v === '—' ? '' : String(v)))) }, `${rks ? 'RKS' : 'Kinetic'} ${title} ${r?.today ?? ''}.xlsx`).then(setMsg) }
   const st = (s: Stage) => r?.ships.filter((x) => x.stage === s) ?? []
   const fig = (s: Stage, note: string) => ({ label: STAGE_WORD[s], value: r ? st(s).length : undefined, note: r ? `${note} · ${plural(boxesOf(st(s)), 'container')}` : undefined, to: `/company?tab=ships&stage=${s}` })
@@ -430,6 +437,11 @@ export function CompanyReportPage() {
   const tabRowEl = <div ref={tabRow}><Tabs tabs={TABS} value={tab} onChange={pick} /></div>
   // the MIS has a hero of its own (the month and what is left), so the page's title and figures give way to it
   if (tab === 'mis' && r) return <div className="ops space-y-3.5" data-testid="mis-tab">{tabRowEl}{safe(<Suspense fallback={<Card><div className="p-5" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div></Card>}><MisTab r={r} sp={sp} set={set} /></Suspense>)}</div>
+  // January changes 26 to 31 and 36: a period of their own, and nothing of the day's report is waited for
+  if (tab in REP) { const t = tab as RepTab; return <OpsPage title="Company report" sub={`${REP[t]} · ${t === 'free' ? `As on ${fmtDay(todayIso())}` : spanLine(span)}`}>
+    {t !== 'free' && <InHero><SpanPicker span={span} onPick={setSpan} /></InHero>}
+    {tabRowEl}{safe(<Suspense fallback={<Card><div className="p-5" aria-busy="true"><span className="shimmer block h-10 rounded-chip" /></div></Card>}><ReportTabs tab={t} span={span} kl={kl} pick={sp.get('at')} query={query} /></Suspense>)}
+  </OpsPage> }
   return (
     <OpsPage title="Company report" sub={r ? `As on ${fmtDay(r.today)}` : undefined}>
       {/* F162 (the MD view): the four boxes stand on Overview; the other tabs have them as one thin line, still links, so what was opened starts at the top */}
