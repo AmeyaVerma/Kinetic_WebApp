@@ -6,8 +6,8 @@ const read = (f) => readFileSync(f, 'utf8'), css = read('src/styles/white-erp.cs
 
 test('white-erp.css is loaded after every other look', () => {
   const styles = [...main.matchAll(/import '\.\/styles\/([\w-]+\.css)'/g)].map((m) => m[1])
-  // only the moving liquid and the loading screens (kr/132) come after it
-  assert.deepEqual(styles.slice(-2), ['white-erp.css', 'flow.css'])
+  // only the clearer lines (kr/184) and the moving liquid and loading screens (kr/132) come after it
+  assert.deepEqual(styles.slice(-3), ['white-erp.css', 'clear-borders.css', 'flow.css'])
 })
 test('it is for the screen only, so prints and PDFs stay as they were', () => {
   const bare = css.replace(/\/\*[\s\S]*?\*\//g, ''), at = bare.indexOf('@media screen')

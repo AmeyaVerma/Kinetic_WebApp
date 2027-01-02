@@ -1,0 +1,24 @@
+/* Borders that can be seen, RKS and Kinetic, light and dark (siddharth, 2 Jan: "make the borders more visible, everywhere"; kr/184).
+   Loaded last: white-erp.css had put back lighter lines than light-contrast.css, and a pop-up panel, which stands outside <main>, never had the darker ones.
+   Only lines change. A box to type in is the darkest (3 to 1), then cards and worked-out boxes, then the lines between rows. */
+@media screen {
+  html[data-tenant]:is([data-tenant='rks'], [data-tenant='kinetic']):not(#x) {
+    --border: #AEB8C7; --row-line: #CDD5E0; --we-line: rgba(15, 23, 42, .24); --cb-field: #77849A; --field-border: var(--cb-field); --cg-edge: rgba(71, 85, 105, .5);
+    --we-card: 0 0 0 1px #BAC3D1, 0 1px 2px rgba(15, 23, 42, .04), 0 14px 34px -16px rgba(var(--lq-1), .20);
+  }
+  html[data-tenant]:is([data-tenant='rks'], [data-tenant='kinetic']).dark:not(#x) {
+    --border: #454E60; --row-line: #303848; --we-line: rgba(255, 255, 255, .24); --cb-field: #727E93; --cg-edge: rgba(255, 255, 255, .24);
+    --we-card: 0 0 0 1px #3D4656, 0 16px 40px -20px rgba(0, 0, 0, .8);
+  }
+  html[data-tenant]:is([data-tenant='rks'], [data-tenant='kinetic']):not(#x) :is(main, [role='dialog'], [role='alertdialog']) :is(input, select, textarea):not([type='checkbox'], [type='radio'], [type='file'], [type='range'], .border-0, .border-transparent, .bg-transparent, .mls-grid *, :focus, [aria-invalid='true']) { border-color: var(--cb-field) !important; }
+  html[data-tenant]:is([data-tenant='rks'], [data-tenant='kinetic']):not(#x) :is(main, [role='dialog'], [role='alertdialog']) :is(input, select, textarea):disabled:not([type='checkbox'], [type='radio'], .border-0, .border-transparent, .bg-transparent, .mls-grid *) { border-color: var(--border) !important; }
+
+  /* What stays in place while a page scrolls is solid: nothing shows through it (siddharth, 2 Jan: "no translucent sticky headers please"). */
+  html[data-tenant]:is([data-tenant='rks'], [data-tenant='kinetic']):not(#x) { --cg-head: var(--surface-head); }
+  html[data-tenant]:is([data-tenant='rks'], [data-tenant='kinetic']):not(#x) :is(thead, tfoot) { background-color: var(--surface-head) !important; }
+  html[data-tenant]:is([data-tenant='rks'], [data-tenant='kinetic']):not(#x) :is(thead.sticky > tr > th, thead > tr > th.sticky, .ops-table th, .cd-table thead > tr > th, .sd-fit-list thead th) { background-color: var(--surface-head) !important; }
+  html[data-tenant]:is([data-tenant='rks'], [data-tenant='kinetic']):not(#x) .rks-topnav-wrap.is-stuck::before { background: var(--bg) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+  /* a list that is cards on a phone: the frame around the cards stays off */
+  @media (max-width: 767.98px) { html[data-tenant]:is([data-tenant='rks'], [data-tenant='kinetic']):not(#x):not(#y) [class*='max-md:!shadow-none'] { box-shadow: none !important; } }
+}

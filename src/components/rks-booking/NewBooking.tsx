@@ -643,7 +643,7 @@ function RatesStep({ form, set }: { form: Form; set: <K extends keyof Form>(k: K
           <div className="overflow-x-auto">
           <table className="min-w-[46rem] bk-table">
             <thead>
-              <tr className="rc-over" data-testid="new-rate-steps"><th colSpan={2} /><th colSpan={3} className="sell"><b>1. Sell</b>{rows.some((r) => !optNum(r.sell)) && <span className="bk-chip bk-chip-customs ml-2">Put this in first</span>}</th><th colSpan={3}><b>2. Buy</b></th></tr>
+              <tr className="rc-over" data-testid="new-rate-steps"><th colSpan={2} /><th colSpan={3} className="sell"><b>Sell</b>{rows.some((r) => !optNum(r.sell)) && <span className="bk-chip bk-chip-customs ml-2">Put this in first</span>}</th><th colSpan={3}><b>Buy</b></th></tr>
               <tr><th>Type</th><th className="text-right">Qty</th><th className="rc-sell text-right">Ocean freight (USD)</th><th className="rc-sell text-right">Incentive (USD)</th><th className="rc-sell text-right">Final sell (USD)</th><th className="text-right">Buy (USD)</th><th className="text-right">{rebHead} (USD)</th><th className="text-right">Payable to line (USD)</th></tr></thead>
             <tbody>
               {rows.map((r) => (

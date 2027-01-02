@@ -28,10 +28,10 @@ function Fixed({ value, tone = '', lock, testid }: { value: number | null; tone?
   return <span className={`rc-fix ${value === null ? '' : tone}`} data-testid={testid}>{value === null ? '—' : fig(value)}{lock && <Lock size={13} aria-label="Locked" />}</span>
 }
 /** Sell stands first and largest (siddharth, 2 Jan): it is the first thing to put in. */
-function Step({ n, title, sell, note, children }: { n?: number; title: string; sell?: boolean; note?: string | null; children: ReactNode }) {
+function Step({ title, sell, note, children }: { title: string; sell?: boolean; note?: string | null; children: ReactNode }) {
   return (
     <div role="group" aria-label={title} className={`rc-step ${sell ? 'sell' : ''}`}>
-      <p className="rc-head">{n && <i aria-hidden>{n}</i>}<b>{title}</b>{note && <span className="bk-chip bk-chip-customs" data-testid="sell-first">{note}</span>}</p>
+      <p className="rc-head"><b>{title}</b>{note && <span className="bk-chip bk-chip-customs" data-testid="sell-first">{note}</span>}</p>
       <div className="rc-three">{children}</div>
     </div>
   )
@@ -50,13 +50,13 @@ export function RateBoxes({ type, qty, currency, f, buyLocked, buyBy, mayEdit, r
   )
   const no = (k: RateBoxKey, hint: ReactNode) => (minus === k ? <b className="text-er" role="alert">Not below zero</b> : hint)
   return (
-    <div className="rc rc-steps" data-testid="rate-boxes">
-      <Step n={1} title="Sell" sell note={f.ocean ? null : 'Put this in first'}>
+    <div className="bk-colours rc rc-steps" data-testid="rate-boxes">
+      <Step title="Sell" sell note={f.ocean ? null : 'Put this in first'}>
         <Box label="Ocean freight" hint={no('ocean', `Per ${unit}`)}>{box('ocean', 'Ocean freight', f.ocean, AMT.sell)}</Box>
         <Box label="Incentive" hint={no('incentive', incentivePaid ? 'Marked as paid' : 'Admins only')}>{box('incentive', 'Incentive', f.incentive, AMT.incentive, incentivePaid)}</Box>
         <Box label="Final sell" hint="Ocean freight + incentive"><Fixed value={finalSell(f.ocean, f.incentive)} tone={AMT.sell} testid="final-sell" /></Box>
       </Step>
-      <Step n={2} title="Buy">
+      <Step title="Buy">
         {buyLocked ? <Box label="Buy" hint={`${buyBy ? `Entered by ${buyBy} · l` : 'L'}ocked`}><Fixed value={f.buy} tone={AMT.buy} lock testid="buy-locked" /></Box>
           : <Box label="Buy" hint={no('buy', 'Entered once, then locked')}>{box('buy', 'Buy', f.buy, AMT.buy)}</Box>}
         <Box label="Rebate" hint={no('rebate', rebateHint ?? 'Agent’s credit, on the agent SOA')}>{box('rebate', 'Rebate', f.rebate, AMT.rebate)}</Box>
@@ -75,7 +75,7 @@ export function LockAsk({ buys, busy, onYes, onNo }: { buys: { type: string; cur
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => { box.current?.scrollIntoView({ block: 'nearest' }) }, [])
   return (
-    <div ref={box} className="bk-note bk-note-warn !p-3 text-[13px]" role="alertdialog" aria-label="Save and lock the buy" data-testid="lock-ask">
+    <div ref={box} className="bk-colours bk-note bk-note-warn !p-3 text-[13px]" role="alertdialog" aria-label="Save and lock the buy" data-testid="lock-ask">
       <p>Buy will be saved as {buys.map((b, i) => <span key={b.type}>{i > 0 && ' and '}<b>{cash(b.buy, b.cur)} per {unitOf(b.type)}</b>{buys.length > 1 && ` (${b.type})`}</span>)}. It cannot be changed after this, by anyone.</p>
       <div className="mt-2.5 flex flex-wrap gap-2">
         <button type="button" className="bk-btn bk-btn-primary" disabled={busy} onClick={onYes}>{busy ? 'Saving…' : 'Save and lock'}</button>
