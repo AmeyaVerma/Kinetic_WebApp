@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Customers: who is worth more effort, customer scorecard, credit limit and credit days
+
+Built in Kin/Rks Dev (`kr/161`). RKS and Kinetic, freight forwarding and NVOCC. Changes 18, 19, 20, 22, 23, 32 and 40 of the January 2027 document. Goes live after `kr/160`.
+
+- **161** For Admins, Customers opens with every customer for a period: TEUs and share, freight profit and share, profit and local per TEU, enquiries won, incentive, average payment days and the trend, with the customers whose TEUs are dropping named on top. A customer opens one screen for the call: TEUs by ETD month, lanes with last rates, incentive and incentive paid, Outstanding, and a button to the quote helper. A new page sets the credit limit and credit days of each customer and marks who is over the limit or pays late. PDF and Excel on every table. Staff keep the list of parties; Admins open it with "All parties".
+
+**Live steps:** SQL 4086, then the website.
+
+**Roll back:** revert the merge commit of `kr/161`, then `4086_undo.sql`.
+
 ## (waiting for approval) Quick booking: party, ports and sell make the booking
 
 Built in Kin/Rks Dev (`kr/160`). RKS and Kinetic, freight forwarding and NVOCC. Changes 10 and 33 of the January 2027 document. Goes live after `kr/159`.

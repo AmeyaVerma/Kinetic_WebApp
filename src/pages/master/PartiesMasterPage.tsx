@@ -28,7 +28,7 @@ export function PartiesMasterPage() {
   // Part E (final decisions): at the RKS company the list lives here (Master Data > Parties); the Customers menu item goes
   const rksCompany = useFfKind() === 'rks' // KR4
   if (rksCompany) return <CustomersPage fromMaster />
-  return rks ? <Navigate to="/customers" replace /> : <PartiesMasterList />
+  return rks ? <Navigate to="/customers?list=parties" replace /> : <PartiesMasterList />
 }
 
 function PartiesMasterList() {

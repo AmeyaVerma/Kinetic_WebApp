@@ -75,7 +75,7 @@ export function readFrom(s: Span, today: string): string {
 
 /* ── the figures ── */
 const sum = <T,>(l: T[], f: (x: T) => number) => l.reduce((a, x) => a + f(x), 0)
-const inR = (d: string | null | undefined, r: Range) => !!d && d.slice(0, 10) >= r.from && d.slice(0, 10) <= r.to
+export const inR = (d: string | null | undefined, r: Range) => !!d && d.slice(0, 10) >= r.from && d.slice(0, 10) <= r.to
 /** Freight profit in USD at the rate it was counted with. */
 export const freightUsd = (b: FBooking) => { const p = b.p ?? b.w; return p && b.fx ? p.freight / b.fx : 0 }
 export const perTeu = (v: number, teu: number): number | null => (teu > 0 ? v / teu : null)
@@ -169,4 +169,11 @@ export function deltasOf(s: Span, pick: FigurePick, at: (r: Range) => Figures, f
     const words = pick.as === 'percent' ? (b ? `${Math.round((size / Math.abs(b)) * 100)}%` : rsShort(size)) : pick.as === 'rupees' ? rsShort(size) : pick.as === 'usd' ? us(size) : `${Math.round(size * 10) / 10} ${pick.as === 'bookings' ? (size === 1 ? 'booking' : 'bookings') : size === 1 ? 'TEU' : 'TEUs'}`
     return { word, text: words, up: diff > 0, title, lead }
   })
+}
+
+/** A booking whose customer is only a name takes the link of another booking, or of a customer in `more`, with exactly that name; never when two customers share it. */
+export function linkNames(rows: FBooking[], more: { id: string | null; name: string }[] = []): FBooking[] {
+  const m = new Map<string, string | null>()
+  for (const x of [...rows.map((b) => ({ id: b.cid, name: b.customer })), ...more]) { const k = tight(x.name); if (x.id && k) m.set(k, m.has(k) && m.get(k) !== x.id ? null : x.id) }
+  return rows.map((b) => { const id = b.cid ? null : m.get(tight(b.customer)); return id ? { ...b, cid: id } : b })
 }

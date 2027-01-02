@@ -83,6 +83,7 @@ container_return_dates
 convert_quotation
 copy_grants
 create_tax_invoice
+customer_terms_save
 decide_bank_match
 decide_bl_draft_inputs
 decide_customer_upload
