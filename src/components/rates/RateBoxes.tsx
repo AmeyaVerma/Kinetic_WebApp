@@ -27,6 +27,15 @@ function Box({ label, hint, children }: { label: string; hint: ReactNode; childr
 function Fixed({ value, tone = '', lock, testid }: { value: number | null; tone?: string; lock?: boolean; testid?: string }) {
   return <span className={`rc-fix ${value === null ? '' : tone}`} data-testid={testid}>{value === null ? '—' : fig(value)}{lock && <Lock size={13} aria-label="Locked" />}</span>
 }
+/** Sell stands first and largest (siddharth, 2 Jan): it is the first thing to put in. */
+function Step({ n, title, sell, note, children }: { n?: number; title: string; sell?: boolean; note?: string | null; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={title} className={`rc-step ${sell ? 'sell' : ''}`}>
+      <p className="rc-head">{n && <i aria-hidden>{n}</i>}<b>{title}</b>{note && <span className="bk-chip bk-chip-customs" data-testid="sell-first">{note}</span>}</p>
+      <div className="rc-three">{children}</div>
+    </div>
+  )
+}
 
 export function RateBoxes({ type, qty, currency, f, buyLocked, buyBy, mayEdit, rebateHint, first, ancillary, incentivePaid, mixed, onType }: {
   type: string; qty: number; currency: string; f: RateFigures; /** the buy is saved: nobody changes it */ buyLocked: boolean; buyBy?: string | null; mayEdit: boolean
@@ -41,17 +50,23 @@ export function RateBoxes({ type, qty, currency, f, buyLocked, buyBy, mayEdit, r
   )
   const no = (k: RateBoxKey, hint: ReactNode) => (minus === k ? <b className="text-er" role="alert">Not below zero</b> : hint)
   return (
-    <div className="rc"><div className="rc-grid" data-testid="rate-boxes">
-      <Box label="Ocean freight" hint={no('ocean', 'Sell, part 1')}>{box('ocean', 'Ocean freight', f.ocean, AMT.sell)}</Box>
-      <Box label="Incentive" hint={no('incentive', incentivePaid ? 'Marked as paid' : 'Sell, part 2 · Admins only')}>{box('incentive', 'Incentive', f.incentive, AMT.incentive, incentivePaid)}</Box>
-      <Box label="Final sell" hint="Ocean freight + incentive"><Fixed value={finalSell(f.ocean, f.incentive)} tone={AMT.sell} testid="final-sell" /></Box>
-      {buyLocked ? <Box label="Buy" hint={`${buyBy ? `Entered by ${buyBy} · l` : 'L'}ocked`}><Fixed value={f.buy} tone={AMT.buy} lock testid="buy-locked" /></Box>
-        : <Box label="Buy" hint={no('buy', 'Entered once, then locked')}>{box('buy', 'Buy', f.buy, AMT.buy)}</Box>}
-      <Box label="Rebate" hint={no('rebate', rebateHint ?? 'Agent’s credit, on the agent SOA')}>{box('rebate', 'Rebate', f.rebate, AMT.rebate)}</Box>
-      <Box label="Payable to line" hint="Buy + rebate · worked out"><Fixed value={payableToLine(f.buy, f.rebate)} tone={AMT.paid} testid="payable" /></Box>
-      <Box label={`Freight profit per ${unit}`} hint={profit === null ? 'Ocean freight − buy' : `${cash(profit * qty, currency)} on ${qty} ${unit}${qty === 1 ? '' : 's'}`}><Fixed value={profit} tone={profitTone(profit)} testid="freight-profit" /></Box>
-      {ancillary && <Box label="Ancillary profit" hint={no('ancillary', `Typed only when one was made, ${ancillary.cur === 'INR' ? '₹, ' : ''}for the whole booking`)}>{box('ancillary', 'Ancillary profit', ancillary.value, '')}</Box>}
-    </div></div>
+    <div className="rc rc-steps" data-testid="rate-boxes">
+      <Step n={1} title="Sell" sell note={f.ocean ? null : 'Put this in first'}>
+        <Box label="Ocean freight" hint={no('ocean', `Per ${unit}`)}>{box('ocean', 'Ocean freight', f.ocean, AMT.sell)}</Box>
+        <Box label="Incentive" hint={no('incentive', incentivePaid ? 'Marked as paid' : 'Admins only')}>{box('incentive', 'Incentive', f.incentive, AMT.incentive, incentivePaid)}</Box>
+        <Box label="Final sell" hint="Ocean freight + incentive"><Fixed value={finalSell(f.ocean, f.incentive)} tone={AMT.sell} testid="final-sell" /></Box>
+      </Step>
+      <Step n={2} title="Buy">
+        {buyLocked ? <Box label="Buy" hint={`${buyBy ? `Entered by ${buyBy} · l` : 'L'}ocked`}><Fixed value={f.buy} tone={AMT.buy} lock testid="buy-locked" /></Box>
+          : <Box label="Buy" hint={no('buy', 'Entered once, then locked')}>{box('buy', 'Buy', f.buy, AMT.buy)}</Box>}
+        <Box label="Rebate" hint={no('rebate', rebateHint ?? 'Agent’s credit, on the agent SOA')}>{box('rebate', 'Rebate', f.rebate, AMT.rebate)}</Box>
+        <Box label="Payable to line" hint="Buy + rebate · worked out"><Fixed value={payableToLine(f.buy, f.rebate)} tone={AMT.paid} testid="payable" /></Box>
+      </Step>
+      <Step title="Profit">
+        <Box label={`Freight profit per ${unit}`} hint={profit === null ? 'Ocean freight − buy' : `${cash(profit * qty, currency)} on ${qty} ${unit}${qty === 1 ? '' : 's'}`}><Fixed value={profit} tone={profitTone(profit)} testid="freight-profit" /></Box>
+        {ancillary && <Box label="Ancillary profit" hint={no('ancillary', `Typed only when one was made, ${ancillary.cur === 'INR' ? '₹, ' : ''}for the whole booking`)}>{box('ancillary', 'Ancillary profit', ancillary.value, '')}</Box>}
+      </Step>
+    </div>
   )
 }
 
