@@ -34,8 +34,8 @@ export function PageExport() {
   useEffect(() => { setLate(false); if (row) return; const t = setTimeout(() => setLate(true), 500); return () => clearTimeout(t) }, [row, pathname])
   if ((!row && !late) || NO_LIST.test(pathname) || !(access.can('rep.bookings.export.use') || access.can('acc.export.use') || (isFx() && admin))) return null
   const run = async (kind: 'xlsx' | 'pdf') => {
-    // the list has a fuller Excel of its own: this button gives that one
-    const own = kind === 'xlsx' ? document.querySelector<HTMLButtonElement>('button[data-own-excel]:not(:disabled)') : null
+    // the page has a fuller Excel or PDF of its own: this button gives that one
+    const own = document.querySelector<HTMLButtonElement>(`button[data-own-${kind === 'xlsx' ? 'excel' : 'pdf'}]:not(:disabled)`)
     if (own) { own.click(); return }
     const main = document.getElementById('page')
     if (!main) return

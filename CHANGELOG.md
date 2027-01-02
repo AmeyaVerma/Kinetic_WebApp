@@ -2,6 +2,12 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Month-end MD report
+Built in Kin/Rks Dev (`kr/171`). January change 41, RKS and Kinetic, Admins only. Goes live after `kr/170`.
+- **171** One PDF of the whole month, made by the ERP on the 1st and kept in Company report, MD report: summary against last month and last year, profit, customers, lines, lanes and agents, Outstanding and funds, and the alerts still open. Also as Excel. Earlier months are made when an Admin presses the button. Nothing is mailed.
+**Live steps:** SQL 4093, then the website.
+**Roll back:** revert the merge, then `4093_undo.sql` (the reports made are kept).
+
 ## (waiting for approval) Alerts
 Built in Kin/Rks Dev (`kr/170`). January change 34, RKS and Kinetic, Admins only. Goes live after `kr/169`.
 - **170** Alerts, opened from Home: open bookings below the margin floor an Admin sets, customers with no booking in 30 days, Outstanding over the credit limit, and line invoices above buy + rebate. Home says how many of each in one line.
