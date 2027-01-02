@@ -1,3 +1,5 @@
+import { us } from '../../lib/companyFigures'
+import { useSoaNet } from '../../components/figures/SoaNetCard'
 import { useShowAll } from '../../lib/exportAll'
 import { lazy, Suspense, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
@@ -270,7 +272,7 @@ const weekWord = (k: string, label: string) => (k === '00' || k === 'zz' ? label
 const lineOf = (s: Ship) => (s.nv ? s.vessel : s.line)
 
 function Funds({ r, save }: { r: Report; save: Save }) {
-  const md = useMdView()
+  const md = useMdView(), soa = useSoaNet()
   const f = useMemo(() => fundsOf(r), [r]), short = f.next30.need - f.next30.come
   const learnt = f.lineLocal.map((a) => ({ ...a, id: `${a.line}|${a.place}` }))
   const rows = f.rows.map((x) => ({ ...x, id: x.ship.id })), weeks = f.weeks.map((w) => ({ ...w, id: w.key }))
@@ -284,6 +286,7 @@ function Funds({ r, save }: { r: Report; save: Save }) {
       <Lines rows={[
         { k: 'n', label: 'Money needed', sub: r.kl ? 'Open bills, freight to lines on Collect shipments and line locals, and for NVOCC slot cost, terminal, port and haulage' : 'Open bills, freight to lines on Collect shipments, and line locals', v: r.noBills ? 'Not known' : inrShort(f.next30.need), tone: r.noBills ? undefined : 'danger' },
         { k: 'c', label: 'Money coming', sub: 'Unpaid customer invoices, and what is still to be invoiced', v: inrShort(f.next30.come) },
+        { k: 'a', label: 'Agent SOA net', sub: 'Rebate credit with agents, less prepaid paid by them. Not in the figures here', v: soa ? us(soa.net) : soa === null ? 'Not known' : '…', tone: soa && soa.net < 0 ? 'danger' : undefined },
         { k: 's', label: short > 0 ? 'Short by' : 'Left over', sub: 'Bank balance is not counted', v: r.noBills ? 'Not known' : inrShort(Math.abs(short)), tone: r.noBills ? undefined : short > 0 ? 'danger' : 'ok' },
       ]} />
       {left > 0 && (
