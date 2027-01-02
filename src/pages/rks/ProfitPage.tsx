@@ -15,14 +15,15 @@ import { plural } from '../../components/ops/format'
 import { useIsAdminView } from '../../components/ui/AdminOnlyTag'
 import { InHero } from '../../components/ui/heroSlot'
 import { toastOk } from '../../components/ui/Toast'
+import { Concentration, Targets } from './TargetsView'
 import '../../components/profit/profit.css'
 
 /**
  * Profit (January changes 4, 5, 6 and 16), RKS and Kinetic, Admins only (SQL 4083 refuses everyone else): profit of closed bookings by customer, port and
  * line, and every list behind the cards of Home. What is open and the period stand in the address, so Back from a booking returns to the same list.
  */
-type View = 'main' | 'perteu' | 'gross' | 'net' | 'pat' | 'freight' | 'local' | 'ancillary' | 'open' | 'closed' | 'norates' | 'invoiced' | 'receipts' | 'bookings' | 'teus'
-const TITLE: Record<View, string> = { main: 'Profit', perteu: 'Profit per TEU', gross: 'Gross profit', net: 'Net profit', pat: 'Profit after tax', freight: 'Ocean freight profit', local: 'Local charges profit', ancillary: 'Ancillary profit', open: 'Unrealised profit, open bookings', closed: 'Closed bookings', norates: 'Closed bookings, rates missing', invoiced: 'Invoiced', receipts: 'Receipts', bookings: 'Bookings', teus: 'TEUs' }
+type View = 'main' | 'perteu' | 'gross' | 'net' | 'pat' | 'freight' | 'local' | 'ancillary' | 'open' | 'closed' | 'norates' | 'invoiced' | 'receipts' | 'bookings' | 'teus' | 'targets' | 'concentration'
+const TITLE: Record<View, string> = { main: 'Profit', perteu: 'Profit per TEU', gross: 'Gross profit', net: 'Net profit', pat: 'Profit after tax', freight: 'Ocean freight profit', local: 'Local charges profit', ancillary: 'Ancillary profit', open: 'Unrealised profit, open bookings', closed: 'Closed bookings', norates: 'Closed bookings, rates missing', invoiced: 'Invoiced', receipts: 'Receipts', targets: 'Targets', concentration: 'Concentration', bookings: 'Bookings', teus: 'TEUs' }
 const BYS: By[] = ['customer', 'pol', 'line', 'lane', 'pod', 'agent']
 const bkTo = (b: { id: string; nv: boolean }) => `/${b.nv ? 'nvocc' : 'freight'}/${b.id}`
 const two = (v: number | null) => (v === null ? null : Math.round(v * 100) / 100)
@@ -42,7 +43,7 @@ function Page() {
   const link = (v: View | null, more: Record<string, string | null> = {}) => `/profit${query({ view: v === 'main' ? null : v, ...more })}`
   const period = [asOn && d ? `As on ${dayWord(d.today)}` : spanLine(span)]
   return <OpsPage title={who ? `${who}${asOn ? ', open bookings' : booked ? ', bookings' : ''}` : TITLE[view]} sub={d ? `${period[0]}${asOn ? ' · kept apart from closed profit' : ''}` : spanLine(span)}>
-    <InHero><div className="flex flex-wrap items-center gap-3">{(view !== 'main' || who) && <Back to={who ? link(view) : '/profit'} />}{!asOn && <SpanPicker span={span} onPick={set} />}</div></InHero>
+    <InHero><div className="flex flex-wrap items-center gap-3">{(view !== 'main' || who) && <Back to={who ? link(view) : '/profit'} />}{!asOn && <SpanPicker span={span} onPick={set} only={view === 'targets' ? ['month', 'quarter', 'fy'] : undefined} />}{view === 'main' && !who && <span className="flex flex-wrap gap-2"><Link className="ops-btn no-underline" to={link('targets')} data-testid="open-targets">Targets</Link><Link className="ops-btn no-underline" to={link('concentration')} data-testid="open-concentration">Concentration</Link></span>}</div></InHero>
     {d === null ? <p className="ops-err" role="alert">The figures could not be read just now. Reload to try again.</p>
       : !d || !f ? <Card><div className="space-y-3 p-5" aria-busy="true">{[0, 1, 2, 3].map((i) => <span key={i} className="shimmer block h-10 rounded-chip" />)}</div></Card>
         : <div className="space-y-4" data-testid={`profit-view-${view}`}>
@@ -61,7 +62,9 @@ function Back({ to }: { to: string }) {
 type Link3 = (v: View | null, more?: Record<string, string | null>) => string
 interface BodyProps { v: View; d: CompanyFigures; f: Figures; span: Span; period: string[]; link: Link3; again: () => void }
 function Body(p: BodyProps) {
-  const { v, d, f, period, link } = p, open = openOf(d)
+  const { v, d, f, span, period, link } = p, open = openOf(d)
+  if (v === 'targets') return <Targets d={d} f={f} span={span} />
+  if (v === 'concentration') return <Concentration f={f} link={(by, key) => link(by === 'profit' ? 'closed' : 'bookings', { by: by === 'profit' ? 'customer' : by, key })} />
   if (v === 'open') return <Open d={d} period={period} link={link} />
   if (v === 'invoiced') return <><Totals items={[['Invoiced', rs(f.invoiced), 'with GST'], ['Without GST', rs(f.invoices.reduce((a, i) => a + i.net, 0)), 'taxable value'], ['Invoices', String(f.invoices.filter((i) => i.kind !== 'Credit Note').length), `${plural(f.invoices.filter((i) => i.kind === 'Credit Note').length, 'credit note')} taken off`]]} /><Invoices rows={f.invoices} d={d} period={period} /></>
   if (v === 'receipts') return <><Totals items={[['Received', rs(f.received), plural(f.receipts.length, 'receipt')], ['TDS deducted by customers', rs(f.receipts.reduce((a, r) => a + r.tds, 0)), 'not in the figure beside it'], ['Outstanding today', rs(d.outstanding.inr), plural(d.outstanding.n, 'invoice')]]} /><Receipts rows={f.receipts} d={d} period={period} /></>

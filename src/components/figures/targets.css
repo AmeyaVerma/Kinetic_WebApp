@@ -1,0 +1,5 @@
+/* Targets and Concentration under Profit (January changes 37 and 38) */
+.tg-card { align-items: center; text-align: center; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); padding: 20px 16px 18px; }
+.tg-pct { font-size: 40px; line-height: 46px; font-weight: 650; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; } .tg-pct.none { font-size: 19px; letter-spacing: 0; color: var(--text-muted); }
+.tg-of { font-size: 12.5px; color: var(--text-muted); } .tg-name { margin-top: 8px; font-size: 15px; font-weight: 600; } .tg-sum { margin-top: 6px; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.tg-card label { margin-top: 10px; font-size: 12.5px; color: var(--text-2); display: grid; gap: 4px; justify-items: center; } .tg-card .tg-box { width: 140px; text-align: right; } .cf-table .tg-box { width: 96px; text-align: right; }

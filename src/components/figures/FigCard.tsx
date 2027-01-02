@@ -22,14 +22,14 @@ export function FigCard({ label, value, blank = 'Not known yet', tone, deltas, s
 }
 
 /** Month, quarter, financial year, calendar year or a date range. The range's two boxes stand under the buttons while it is chosen. */
-export function SpanPicker({ span, onPick }: { span: Span; onPick: (k: SpanKey, from?: string, to?: string) => void }) {
+export function SpanPicker({ span, onPick, only }: { span: Span; onPick: (k: SpanKey, from?: string, to?: string) => void; /** the periods offered, when not all */ only?: SpanKey[] }) {
   const [typing, setTyping] = useState(false), [a, setA] = useState(span.from), [b, setB] = useState(span.to), on = typing ? 'range' : span.key
   const bad = typing && a && b && a > b
   const pick = (k: SpanKey) => { if (k === 'range') { setA(span.from); setB(span.to); setTyping(true); return } setTyping(false); onPick(k) }
   const set = (x: string, y: string) => { setA(x); setB(y); if (x && y && x <= y) onPick('range', x, y) }
   const box = typing || span.key === 'range'
   return <div className="space-y-2.5">
-    <div role="group" aria-label="Period" className="oex-tabs cf-span">{SPANS.map((s) => <button key={s.key} type="button" className="oex-tab" aria-pressed={s.key === on} onClick={() => pick(s.key)}>{s.label}</button>)}</div>
+    <div role="group" aria-label="Period" className="oex-tabs cf-span">{SPANS.filter((s) => !only || only.includes(s.key)).map((s) => <button key={s.key} type="button" className="oex-tab" aria-pressed={s.key === on} onClick={() => pick(s.key)}>{s.label}</button>)}</div>
     {box && <div className="cf-range" data-testid="span-range"><label className="inline-flex items-center gap-2">From <DateBox aria-label="From" className="oex-box" value={a} onChange={(e) => set(e.target.value, b)} /></label>
       <label className="inline-flex items-center gap-2">to <DateBox aria-label="To" className="oex-box" value={b} onChange={(e) => set(a, e.target.value)} /></label>{bad && <span role="alert" className="oex-err !mt-0">The first day is after the last one.</span>}</div>}
   </div>
