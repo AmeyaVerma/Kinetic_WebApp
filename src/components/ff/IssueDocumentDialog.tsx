@@ -253,8 +253,9 @@ function IssueWindow({ kind, shipment, nv, onClose, onIssued }: { kind: DocKind;
   const discard = async () => { if (shipment.dbId) { const e = nv ? await certDraft(shipment.dbId, null) : await discardDraft(shipment.dbId, kind); if (e) setErr(e); else { setNote('Draft discarded.'); onIssued() } } }
   const download = (blob: Blob, name: string) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000) }
   const stem = () => `${shipment.ref.replace(/[^A-Za-z0-9]+/g, '-')}_${kind}_v${(ns?.revision ?? 0) + 1}`
-  const downloadPdf = () => { if (blobRef.current) { download(blobRef.current, `${stem()}${ns?.existing ? '' : '_DRAFT'}.pdf`); logExport('pdf', `${DOC_TITLE[kind]} ${shipment.ref}`) } }
-  const downloadWord = async () => { const sp = specNow(); if (sp) { download(await specToDocx(sp), `${stem()}${ns?.existing ? '' : '_DRAFT'}.docx`); logExport('docx', `${DOC_TITLE[kind]} ${shipment.ref}`) } }
+  const asDraft = ns?.existing && !signs ? '' : '_DRAFT' // the preview of a signed document is never the document
+  const downloadPdf = () => { if (blobRef.current) { download(blobRef.current, `${stem()}${asDraft}.pdf`); logExport('pdf', `${DOC_TITLE[kind]} ${shipment.ref}`) } }
+  const downloadWord = async () => { const sp = specNow(); if (sp) { download(await specToDocx(sp), `${stem()}${asDraft}.docx`); logExport('docx', `${DOC_TITLE[kind]} ${shipment.ref}`) } }
   const copyText = async () => { const sp = specNow(); if (sp) { await navigator.clipboard.writeText(specToText(sp)); setNote('Text copied to the clipboard.') } }
   const applyEarlier = (i: number) => {
     const b = earlier[i]?.body; if (!b) return
@@ -300,11 +301,11 @@ function IssueWindow({ kind, shipment, nv, onClose, onIssued }: { kind: DocKind;
     const final = { ...full, ...commonFields(ns as NumberState, company.block) } as CanPayload | FcPayload | GenPayload
     const blob = await renderPdf(kind, final, company.logoUrl, signs ? 'spot' : undefined)
     const res = nv ? await certIssue(nv, final as FcPayload, blob) : await issueDocument(shipment, kind, final, blob)
-    // the signature and stamp of the company go on at the server; the certificate stands either way
+    // the signature and stamp of the company go on at the server; without them the certificate keeps its number but is not given out (SQL 4097)
     const unsigned = signs && !('error' in res) ? await signCertificate(res.path) : null
     setBusy(false)
     if ('error' in res) { setErr(res.error); return }
-    if (unsigned) toastError(`The certificate is issued, but our sign and stamp are not on it: ${unsigned} Press Re-issue to try again.`)
+    if (unsigned) toastError(`Our sign and stamp did not go on, so the certificate cannot be opened or sent yet: ${unsigned} Press Sign again beside it.`)
     logExport('pdf', `${DOC_TITLE[kind]} ${shipment.ref}`)
     const e = await saveToBooking()
     if (e) toastError(`The notice is issued, but the booking was not changed: ${e}`)
