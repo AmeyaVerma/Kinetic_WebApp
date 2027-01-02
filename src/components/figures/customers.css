@@ -10,3 +10,5 @@
 .cs-calls { display: grid; gap: 10px; padding: 14px 20px 18px; }
 .cs-box { text-align: right; } .cf-table .cs-box.limit { width: 128px; } .cf-table .cs-box.days { width: 74px; }
 @media (max-width: 640px) { .cs-share i { display: none; } .cs-months, .cs-calls { padding-left: 14px; padding-right: 14px; } }
+.cs-lost { display: grid; grid-template-columns: minmax(0, 1.55fr) repeat(3, minmax(0, 1fr)); gap: 16px; } @media (max-width: 1000px) { .cs-lost { grid-template-columns: minmax(0, 1fr); } }
+.cs-why { padding: 8px 20px 14px; } .cs-why div { display: grid; grid-template-columns: minmax(0, 1fr) 40px 56px; gap: 8px; align-items: baseline; padding: 8px 0; font-size: 14px; } .cs-why div + div { border-top: 1px solid var(--border); } .cs-why b, .cs-why i { text-align: right; font-style: normal; font-variant-numeric: tabular-nums; } .cs-why i { color: var(--text-muted); }

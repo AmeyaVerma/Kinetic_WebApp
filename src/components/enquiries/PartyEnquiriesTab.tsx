@@ -159,7 +159,7 @@ export function PartyEnquiriesTab({ party }: { party: Party }) {
                 <td className="px-3 py-2 text-xs">{laneOf(e)}{e.shipper_name ? <span className="block text-[10px] text-muted">Shipper: {e.shipper_name}</span> : null}</td>
                 <td className="px-3 py-2 text-xs">{boxesLabel(e)}</td>
                 <td className="px-3 py-2 text-xs">{e.agent_name ?? '—'}</td>
-                <td className="px-3 py-2 text-xs">{e.status}{e.status === 'Lost' && e.loss_reason ? <span className="block text-[10px] text-muted">{lossLabel(e.loss_reason)}{e.loss_reason === 'rate' && e.wanted_rate != null ? `, wanted ${e.wanted_rate} ${e.quoted_currency}` : ''}</span> : null}</td>
+                <td className="px-3 py-2 text-xs">{e.status}{e.status === 'Lost' && e.loss_reason ? <span className="block text-[10px] text-muted">{lossLabel(e.loss_reason)}{e.loss_reason === 'rate' && e.wanted_rate != null ? `, lost to ${e.wanted_rate} ${e.quoted_currency}` : ''}</span> : null}</td>
               </tr>
             ))}
           </tbody>

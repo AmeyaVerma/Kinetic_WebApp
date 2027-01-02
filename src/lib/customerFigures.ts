@@ -96,3 +96,20 @@ export function creditOf(c: CustomerData): CreditRow[] {
     return { key, cid: g.cid, name: g.name, owed, docs: g.owed.length, limit, used: limit ? owed / limit : null, days, avg, paysN: g.pays.length, over, late, standing: (over ? 'Over limit' : late ? 'Pays late' : limit === null && days === null ? 'Not set' : 'In order') as Standing, by: g.t?.by ?? null, at: g.t?.at ?? null }
   }).sort((a, b) => Number(b.over) - Number(a.over) || Number(b.late) - Number(a.late) || b.owed - a.owed || a.name.localeCompare(b.name))
 }
+
+/* ── lost enquiries (change 35) ── */
+export interface LostRow { e: Enquiry; lane: string; teu: number; /** our sell and the rate it went for, for one container of the first type quoted */ sell: number | null; lostTo: number | null; /** one line per container type, when several were quoted */ sells: string[]; gap: number | null }
+export interface LostFigures { lost: LostRow[]; won: number; decided: number; open: number; why: { reason: string; n: number; share: number }[]; /** USD per TEU, of the enquiries lost on rate in USD */ gap: number | null; gapN: number; teu: number; unsized: number }
+const boxesIn = (v: unknown) => (Array.isArray(v) ? (v as { type?: unknown; n?: unknown; rate?: unknown }[]).map((x) => ({ type: String(x?.type ?? '').trim(), n: Math.max(0, Number(x?.n) || 0), rate: x?.rate == null ? null : Number(x.rate) })) : [])
+/** Enquiries asked in the period. Conversion is of those already decided: an open one is neither won nor lost. */
+export function lostIn(c: CustomerData, s: Range, teuOf: (type: string) => number): LostFigures {
+  const all = c.enquiries.filter((e) => inR(e.d, s)), won = all.filter((e) => e.status === 'Won').length, m = new Map<string, number>()
+  const lost = all.filter((e) => e.status === 'Lost').map((e): LostRow => {
+    const b = boxesIn(e.boxes), first = b.find((x) => x.rate !== null) ?? b[0], sell = first?.rate ?? e.rate, size = first ? teuOf(first.type) : 0, lostTo = e.reason === 'rate' ? e.wanted : null, rated = b.filter((x) => x.rate !== null)
+    return { e, lane: `${e.pol || '?'} → ${e.fpod || e.pod || '?'}`, teu: sum(b, (x) => x.n * teuOf(x.type)), sell, lostTo, sells: rated.length > 1 ? rated.map((x) => `${x.type} ${e.cur} ${x.rate!.toLocaleString('en-US')}`) : [], gap: e.cur === 'USD' && sell !== null && lostTo !== null && size ? (sell - lostTo) / size : null }
+  }).sort((a, b) => b.e.d.localeCompare(a.e.d))
+  for (const r of lost) m.set(r.e.reason ?? '', (m.get(r.e.reason ?? '') ?? 0) + 1)
+  const gaps = lost.filter((r) => r.gap !== null)
+  return { lost, won, decided: won + lost.length, open: all.filter((e) => e.status === 'Open').length, why: [...m].map(([reason, n]) => ({ reason, n, share: n / lost.length })).sort((a, b) => b.n - a.n || a.reason.localeCompare(b.reason)),
+    gap: gaps.length ? sum(gaps, (r) => r.gap!) / gaps.length : null, gapN: gaps.length, teu: sum(lost, (r) => r.teu), unsized: lost.filter((r) => !r.teu).length }
+}
