@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Anchor } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
+import { findPorts } from '../../lib/ports'
 import { Card, CardHeader } from '../ui/Card'
 import { Chip } from '../ui/Chip'
 import { Button } from '../ui/Button'
@@ -18,6 +19,8 @@ const label = 'block text-fs-caption font-medium text-text-2'
 const box = 'mt-1 w-full rounded-input border border-border bg-surface px-3 py-2 text-fs-body text-text focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent max-md:min-h-[40px]'
 const tap = 'max-md:min-h-[40px]'
 const span = (p: OwnPort) => (p.to && p.from && p.to < p.from ? 'Taken off before it started' : `${p.from ? `From ${fmtDate(p.from)}` : 'Always'}${p.to ? `${p.from ? '' : ','} until ${fmtDate(p.to)}` : ''}`)
+
+const portsFor = async (typed: string) => (await findPorts(/\(([A-Z0-9]{5})\)\s*$/i.exec(typed)?.[1] ?? typed, 30)).rows.filter((p) => !p.pending)
 
 /**
  * Ports where we are the agent (SQL 3545; owner, 26 Dec: "we will be the agent at nhava sheva and mundra always"). Admins of Kinetic. No agreement, SOA, commission
@@ -37,16 +40,17 @@ export function OwnPortsSection() {
   const [bad, setBad] = useState<string | null>(null)
   const load = useCallback(async () => { const r = await loadOwnPorts(); if (!r.error) setRows(r.rows) }, [])
   useEffect(() => { void load() }, [load])
+  // the list under the box: the ports that fit what is typed. A name picked from it ("Mundra (INMUN)") is looked up by its code
   useEffect(() => {
     let live = true
-    void supabase.from('sea_ports').select('id, name, code').is('pending_by', null).order('name').limit(3000).then(({ data }) => { if (live) setPorts((data as typeof ports | null) ?? []) })
-    return () => { live = false }
-  }, [])
+    const t = setTimeout(() => { void portsFor(typed).then((r) => { if (live) setPorts(r) }) }, 200)
+    return () => { live = false; clearTimeout(t) }
+  }, [typed])
   if (!rows) return null
   const shown = (p: { name: string; code: string | null }) => (p.code ? `${p.name} (${p.code})` : p.name)
   const add = async () => {
     setMsg(null)
-    const t = typed.trim().toLowerCase(), port = ports.find((p) => [shown(p), p.name, p.code ?? ''].some((v) => !!t && v.toLowerCase() === t))
+    const t = typed.trim().toLowerCase(), port = t ? (await portsFor(typed)).find((p) => [shown(p), p.name, p.code ?? ''].some((v) => !!t && v.toLowerCase() === t)) : undefined
     if (!port) { setMsg({ ok: false, text: t ? 'That port is not in the port master. Pick it from the list, or add it in Master data first.' : 'Choose the port first.' }); return }
     if (!always && !from) { setMsg({ ok: false, text: 'Type the first day, or tick Always.' }); return }
     setBusy(true)

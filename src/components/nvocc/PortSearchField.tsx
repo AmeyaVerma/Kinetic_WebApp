@@ -5,8 +5,9 @@ import { TextInput } from '../ui/Field'
 import { ClearX, NoneRow } from '../ui/ClearPick'
 import { backspaceClears } from '../../lib/clearPick'
 import { supabase } from '../../lib/supabaseClient'
+import { findPorts } from '../../lib/ports'
 
-type Port = { id: string; name: string; code: string | null }
+type Port = { id: string; name: string; code: string | null; country: string | null }
 
 /**
  * Search-and-select against the real Sea Ports master — never free text, and
@@ -79,17 +80,15 @@ export function PortSearchField({
       if (!safe && frequent.length === 0) {
         const names = await loadFrequentPorts()
         if (names.length > 0) {
-          const { data } = await supabase.from('sea_ports').select('id,name,code').in('name', names)
+          const { data } = await supabase.from('sea_ports').select('id,name,code,country').in('name', names)
           if (run === seq.current) setFrequent(((data as Port[]) ?? []))
         }
       }
 
-      let req = supabase.from('sea_ports').select('id,name,code')
-      if (safe) req = req.or(`name.ilike.%${safe}%,code.ilike.%${safe}%`)
-      const { data } = await req.order('name', { ascending: true }).limit(q ? 10 : 12)
+      const { rows } = await findPorts(q, 12)
       // A slower earlier request must not overwrite a newer one's results.
       if (run !== seq.current) return
-      setResults(((data as Port[]) ?? []))
+      setResults(rows)
       setLoading(false)
     }, 250)
     return () => clearTimeout(t)
@@ -126,7 +125,7 @@ export function PortSearchField({
       }${useKeys && i === keys.at ? ' bg-surface-2' : ''}`}
     >
       {p.name}
-      {p.code ? ` (${p.code})` : ''}
+      {p.code || p.country ? <span className="text-muted"> ({[p.code, p.country].filter(Boolean).join(' · ')})</span> : null}
     </button>
   )
 

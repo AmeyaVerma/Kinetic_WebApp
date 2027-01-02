@@ -47,7 +47,7 @@ export const PREVIEW_READS: ReadonlySet<string> = new Set((
   + 'rks_my_passes rks_no_zoho_item rks_party_id_clash rks_pay_gaps rks_portal_bank rks_portal_detention rks_portal_documents rks_portal_hbl_drafts rks_portal_home '
   + 'rks_portal_invoices rks_portal_payable rks_portal_pdf_wanted rks_portal_sheet rks_portal_shipment rks_portal_shipments rks_portal_statement rks_previous_use_docs '
   + 'line_over_payable quick_bookings_open quick_sell admin_figures_read rates_board agent_figures money_figures agent_soa_net report_figures customer_figures rks_previous_uses rks_rates_missing rks_receipts_report rks_release_hold rks_salary_bank_lines rks_salary_bank_links rks_soa_counts rks_soa_home rks_soa_sheet '
-  + 'rks_tax_invoice_check rks_today_items rks_unbilled sales_owners sales_yet_to_make search_bookings sign_in_end soa_agents_to_settle soa_carry_list soa_duplicates '
+  + 'rks_tax_invoice_check rks_today_items rks_unbilled sales_owners sales_yet_to_make sea_port_countries sea_port_search sea_ports_known search_bookings sign_in_end soa_agents_to_settle soa_carry_list soa_duplicates '
   + 'soa_exists soa_gb_preview soa_later_final soa_purchase_bills soa_year_statement_data staff_doc_asks staff_portal_owner_refs staff_portal_owners staff_portal_papers_held '
   + 'staff_terms_overview staff_terms_status statement_booking_flags statement_booking_view statement_get statement_incomplete statement_list system_check_line system_health '
   + 'tds_form16a_list tds_format tds_letter_status tds_short_check timeline_changes to_put_right unbilled_proformas sailing_moves voyage_moves work_list work_members year_open_bookings zoho_bank_feed_status '
