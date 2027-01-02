@@ -50,6 +50,9 @@ function sortRows<R>(rows: R[], col: Column<R> | undefined, dir: 'asc' | 'desc')
   })
 }
 
+/** A press on a link that a cell holds: the link opens its page, so the row must not open one too (two steps made Back need two presses). */
+const ownLink = (e: MouseEvent) => !!(e.target as HTMLElement).closest?.('a[href]:not([data-row-link])')
+
 /**
  * The first cell of a row that opens something: a real link, so the keyboard reaches it, Enter opens it and the browser's own "open in a new tab" works.
  * It looks like the plain cell. A plain press does what a press on the row does (once); with Ctrl, Cmd, Shift or the middle button only the browser acts.
@@ -61,7 +64,7 @@ function RowLink({ href, label, row, children }: { href: string; label?: string;
     e.preventDefault()
     if (!row) navigate(href)
   }
-  return <a href={href} aria-label={label} draggable={false} onClick={press} className="block text-inherit no-underline">{children}</a>
+  return <a href={href} aria-label={label} draggable={false} data-row-link onClick={press} className="block text-inherit no-underline">{children}</a>
 }
 
 /**
@@ -147,7 +150,7 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, rowHre
         {shown.map((r) => {
           const [head, ...rest] = shownCols
           return (
-            <li key={rowKey(r)} className={`px-4 py-3 ${onRowClick ? 'cursor-pointer active:bg-surface-head' : ''}`} onClick={onRowClick ? () => onRowClick(r) : undefined}>
+            <li key={rowKey(r)} className={`px-4 py-3 ${onRowClick ? 'cursor-pointer active:bg-surface-head' : ''}`} onClick={onRowClick ? (e) => { if (!ownLink(e)) onRowClick(r) } : undefined}>
               {head && <div className={`text-[14px] font-semibold text-text ${head.mono ? 'font-mono' : ''}`}>{first(r, head)}</div>}
               <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1.5">
                 {rest.slice(0, 8).filter((c) => !c.cellOpens).map((c) => (
@@ -184,7 +187,7 @@ export function DataTable<R>({ columns, rows: inRows, rowKey, onRowClick, rowHre
           {shown.map((r, i) => (
             <tr
               key={rowKey(r)}
-              onClick={onRowClick ? () => onRowClick(r) : undefined} {...rowKeys(onRowClick && !rowHref?.(r) ? () => onRowClick(r) : undefined)}
+              onClick={onRowClick ? (e) => { if (!ownLink(e)) onRowClick(r) } : undefined} {...rowKeys(onRowClick && !rowHref?.(r) ? () => onRowClick(r) : undefined)}
               style={{ animationDelay: `${Math.min(i, 14) * 30}ms` }}
               className={`row-in transition-colors hover:bg-surface-head ${onRowClick ? 'cursor-pointer' : ''}`}
             >

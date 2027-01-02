@@ -40,7 +40,7 @@ function group(items: Item[], of: (x: Item) => string) {
 export function RolloverReport({ rows, scope }: { rows: OpsRow[]; scope: Scope }) {
   const [all, setAll] = useState<Rollover[] | null>(null)
   const [err, setErr] = useState('')
-  const [by, setBy] = useState<By>('agent')
+  const [by, setBy] = useBackState<By>('rollover-report.by', 'agent')
   // card review (20 Dec): each tile narrows the "Every roll-over" list and scrolls to it
   const [only, setOnly] = useBackState<'all' | 'Line/Agent' | 'Customer'>('rollover-report.only', 'all')
   useEffect(() => {

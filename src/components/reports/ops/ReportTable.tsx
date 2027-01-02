@@ -7,6 +7,7 @@ import { useAuthStore } from '../../../store/useAuthStore'
 import { useCompanyBrand } from '../../../lib/useCompanyBrand'
 import { exportTable, type ExportKind, type ExportTable } from './exportReport'
 import { fmtNum, sortBy } from './opsReportData'
+import { useBackState } from '../../../lib/backState'
 
 export interface Col {
   key: string
@@ -59,7 +60,7 @@ export function ReportTable({ title, subtitle, cols, rows, total, sort: initial,
   toolbar?: ReactNode
   onRow?: (row: Record<string, string | number>) => void
 }) {
-  const [sort, setSort] = useState(initial ?? { col: cols.find((c) => c.num)?.key ?? cols[0].key, desc: true })
+  const [sort, setSort] = useBackState(`report-table.${cols.map((c) => c.key).join()}`, initial ?? { col: cols.find((c) => c.num)?.key ?? cols[0].key, desc: true })
   const [all, setAll] = useShowAll()
   const sorted = useMemo(() => {
     const c = cols.find((x) => x.key === sort.col)

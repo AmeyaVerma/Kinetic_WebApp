@@ -2,7 +2,7 @@ import { istDay } from '../../lib/dates'
 import { HeroTitle } from '../../components/ui/HeroTitle'
 import { useBackState } from '../../lib/backState'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { BackLink } from '../../components/ui/BackLink'
 import { ArrowLeft, ChevronDown, ChevronRight, AlertTriangle, ShieldAlert, Plus } from 'lucide-react'
 import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
@@ -225,12 +225,12 @@ export function VendorGroupMasterPage({ config }: { config: GroupMasterConfig })
 
   return (
     <SaveScope className="space-y-5">
-      <HeroTitle><Link
+      <HeroTitle><BackLink
         to={config.backTo ?? '/master'}
         className="inline-flex items-center gap-1.5 text-sm text-link hover:underline"
       >
         <ArrowLeft size={14} /> Back
-      </Link>
+      </BackLink>
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { BackLink } from '../../components/ui/BackLink'
 import { supabase } from '../../lib/supabaseClient'
 import { money } from '../../lib/invoiceCalc'
 import { fmtDate, istDay } from '../../lib/dates'
@@ -279,7 +280,7 @@ export function StatementPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link to={`/soa`} className="text-xs text-link hover:underline">← Statement of Account</Link>
+          <BackLink to={`/soa`} className="text-xs text-link hover:underline">← Statement of Account</BackLink>
           <h1 className="text-xl font-bold text-heading">{title}</h1>
           <p className="text-sm text-muted">{s.agent} · {fmtDate(s.from)} to {fmtDate(s.to)} · <b>{s.status}</b>{s.reopened_count > 0 ? ` (reopened ${s.reopened_count}×)` : ''}{s.finalised_by ? ` · finalised by ${s.finalised_by}` : ''}</p>
         </div>
@@ -356,7 +357,7 @@ export function StatementBookingPage() {
   const kv = (k: string, val: string | null | undefined) => <div key={k}><p className="text-[11px] text-muted">{k}</p><p className="text-sm">{val || '—'}</p></div>
   return (
     <div className="space-y-4">
-      <Link to={`/soa/statement/${id}`} className="text-xs text-link hover:underline">← Back to the statement</Link>
+      <BackLink to={`/soa/statement/${id}`} className="text-xs text-link hover:underline">← Back to the statement</BackLink>
       <h1 className="text-xl font-bold">{v.ref} <span className="text-sm font-normal text-muted">{v.type}{v.on_hold ? ' · ON HOLD' : ''}</span></h1>
       <p className="text-xs text-muted">Limited view for the statement: containers, overview and the agent’s buy, sell and rebate. <Link className="text-link hover:underline" to={`/freight/${shipId}`}>Open the full booking</Link> (for people with access).</p>
       <div className={`${card} grid gap-3 p-4 sm:grid-cols-3`}>

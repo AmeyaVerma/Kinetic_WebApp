@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Navigate, useParams } from 'react-router-dom'
+import { BackLink } from '../../../components/ui/BackLink'
 import { supabase } from '../../../lib/supabaseClient'
 import { Button } from '../../ui/Button'
 import { Loading } from '../../ui/Loading'
@@ -31,7 +32,7 @@ export function PartyStatement() {
 
 const Head = ({ title, sub }: { title: string; sub: string }) => (
   <div>
-    <Link to="/soa" className="text-[12px] text-link hover:underline">← All statements</Link>
+    <BackLink to="/soa" className="text-[12px] text-link hover:underline">← All statements</BackLink>
     <div className="mt-1"><PageHeader title={title} subtitle={sub} tag={<AdminTag />} /></div>
   </div>
 )

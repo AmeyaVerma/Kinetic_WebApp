@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
-import { stepsBackTo } from '../../lib/backState'
+import { BackStep } from '../../components/ui/BackLink'
 import { isKineticCompany, isRksCompany } from '../../lib/company'
 import { dayWord, rs, us } from '../../lib/companyFigures'
 import type { Below, Idle, LineOver } from '../../lib/alerts'
@@ -32,15 +31,10 @@ export function AlertsPage() {
 function Page() {
   const { span } = useSpan(), { d } = useCompanyFigures(span), { a, read } = useAlerts(d)
   return <OpsPage title="Alerts" sub="Only what is out of line. Nothing here means all is in order">
-    <InHero><div className="flex"><Back /></div></InHero>
+    <InHero><div className="flex"><BackStep to="/home" name="Home" testId="alerts-back" /></div></InHero>
     {a === null ? <p className="ops-err" role="alert">The alerts could not be read just now. Reload to try again.</p>
       : !a ? <Card><div className="space-y-3 p-5" aria-busy="true">{[0, 1, 2, 3].map((i) => <span key={i} className="shimmer block h-10 rounded-chip" />)}</div></Card> : <Body a={a} read={read} />}
   </OpsPage>
-}
-/** As it was left when it was opened from Home. */
-function Back() {
-  const go = useNavigate()
-  return <Link to="/home" className="ops-btn no-underline" data-testid="alerts-back" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; if (stepsBackTo('/home') === 1) { e.preventDefault(); go(-1) } }}><ArrowLeft size={15} aria-hidden="true" /> Back to Home</Link>
 }
 
 /** The floor under the first card: read, set or changed in place. */

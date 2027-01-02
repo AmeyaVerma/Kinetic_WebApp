@@ -1,8 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowLeft } from 'lucide-react'
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
-import { stepsBackTo } from '../../lib/backState'
+import { BackStep } from '../../components/ui/BackLink'
 import { isKineticCompany, isRksCompany } from '../../lib/company'
 import { BY, dayWord, freightUsd, fyName, fyOf, gapsIn, groupBy, keyBy, nameBy, openOf, partsOf, perTeu, routeOf, rs, rsShort, us, ymWords, type By, type CompanyFigures, type FBooking, type FInvoice, type FReceipt, type Figures, type Group, type Span } from '../../lib/companyFigures'
 import { profitTone } from '../../lib/profitTone'
@@ -43,7 +42,7 @@ function Page() {
   const link = (v: View | null, more: Record<string, string | null> = {}) => `/profit${query({ view: v === 'main' ? null : v, ...more })}`
   const period = [asOn && d ? `As on ${dayWord(d.today)}` : spanLine(span)]
   return <OpsPage title={who ? `${who}${asOn ? ', open bookings' : booked ? ', bookings' : ''}` : TITLE[view]} sub={d ? `${period[0]}${asOn ? ' · kept apart from closed profit' : ''}` : spanLine(span)}>
-    <InHero><div className="flex flex-wrap items-center gap-3">{(view !== 'main' || who) && <Back to={who ? link(view) : '/profit'} />}{!asOn && <SpanPicker span={span} onPick={set} only={view === 'targets' ? ['month', 'quarter', 'fy'] : undefined} />}{view === 'main' && !who && <span className="flex flex-wrap gap-2"><Link className="ops-btn no-underline" to={link('targets')} data-testid="open-targets">Targets</Link><Link className="ops-btn no-underline" to={link('concentration')} data-testid="open-concentration">Concentration</Link></span>}</div></InHero>
+    <InHero><div className="flex flex-wrap items-center gap-3">{(view !== 'main' || who) && <BackStep to={who ? link(view) : '/profit'} name="Profit" testId="profit-back" />}{!asOn && <SpanPicker span={span} onPick={set} only={view === 'targets' ? ['month', 'quarter', 'fy'] : undefined} />}{view === 'main' && !who && <span className="flex flex-wrap gap-2"><Link className="ops-btn no-underline" to={link('targets')} data-testid="open-targets">Targets</Link><Link className="ops-btn no-underline" to={link('concentration')} data-testid="open-concentration">Concentration</Link></span>}</div></InHero>
     {d === null ? <p className="ops-err" role="alert">The figures could not be read just now. Reload to try again.</p>
       : !d || !f ? <Card><div className="space-y-3 p-5" aria-busy="true">{[0, 1, 2, 3].map((i) => <span key={i} className="shimmer block h-10 rounded-chip" />)}</div></Card>
         : <div className="space-y-4" data-testid={`profit-view-${view}`}>
@@ -51,12 +50,6 @@ function Page() {
             : <Body v={view} d={d} f={f} span={span} period={period} link={link} again={again} />}
         </div>}
   </OpsPage>
-}
-/** Back to where the list was opened from: Home, Finance or Profit, as it was left. */
-function Back({ to }: { to: string }) {
-  const go = useNavigate(), [from] = useState(() => ([['/home', 'Home'], ['/finance', 'Finance'], ['/company', 'Company report'], ['/customers', 'Customers']] as const).find(([p]) => stepsBackTo(p) === 1))
-  const inside = !from && to !== '/profit' ? 'Back' : `Back to ${from?.[1] ?? 'Profit'}`
-  return <Link to={from ? from[0] : to} className="ops-btn no-underline" data-testid="profit-back" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; if (from || stepsBackTo('/profit') === 1) { e.preventDefault(); go(-1) } }}><ArrowLeft size={15} aria-hidden="true" /> {inside}</Link>
 }
 
 type Link3 = (v: View | null, more?: Record<string, string | null>) => string

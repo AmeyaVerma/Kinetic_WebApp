@@ -23,6 +23,7 @@ import { LineCharges } from '../components/local/LineCharges'
 import { AddPort } from '../components/local/AddPort'
 import { AgentLocal, CustomerLocal } from '../components/local/CustomerLocal'
 import { addUsedPorts, loadAgent, loadCustomer, loadPorts, loadTariffPorts, portName, setPort, type Dir, type LcTariffPort } from '../lib/localCharges'
+import { useBackState } from '../lib/backState'
 
 /** Local charges (owner, 26 Dec; mockups Local_charges_ports and Local_charges_customer), RKS and Kinetic. */
 export function LocalChargesPage() {
@@ -80,7 +81,7 @@ function OneAgent({ id }: { id: string }) {
 
 /** Every agent of the company, active ones first; a press opens his rates. */
 function PickAgent({ onPick }: { onPick: (id: string) => void }) {
-  const [list, setList] = useState<{ id: string; name: string; country: string | null; status: string }[] | null>(null); const [q, setQ] = useState(''); const [bad, setBad] = useState('')
+  const [list, setList] = useState<{ id: string; name: string; country: string | null; status: string }[] | null>(null); const [q, setQ] = useBackState('agent-locals.q', ''); const [bad, setBad] = useState('')
   useEffect(() => { void supabase.from('agents').select('id, name, country, status').order('status').order('name').then(({ data, error }) => { if (error) setBad(error.message); setList((data as never) ?? []) }) }, [])
   const hit = (list ?? []).filter((a) => `${a.name} ${a.country ?? ''}`.toLowerCase().includes(q.trim().toLowerCase()))
   return <div className="lc-dialog min-h-[240px] space-y-3"><DialogFocus /><input className="lc-input w-full" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search agent..." aria-label="Search agent" />

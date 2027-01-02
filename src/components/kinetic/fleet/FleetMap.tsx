@@ -7,6 +7,7 @@ import { supabase } from '../../../lib/supabaseClient'
 import { displayContainerNo, FLEET_STATUS_LABEL } from '../../../lib/klDomain'
 import type { KlBox } from '../../../pages/kinetic/klFleet'
 import { SlippyMap, type MapView } from './SlippyMap'
+import { useBackState } from '../../../lib/backState'
 import {
   buildFleetMap, clusterPins, DEFAULT_MAP_GROUPS, MAP_GROUP_COLOR, MAP_GROUP_LABEL, MAP_GROUPS, pinRing, pinSize,
   type MapBox, type MapGroup, type PlacePin, type VesselGroup,
@@ -50,10 +51,10 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
 
 export function FleetMap({ boxes, onShowInList }: { boxes: KlBox[]; onShowInList: (ids: string[], label: string) => void }) {
   const [towns, setTowns] = useState<Map<string, string>>(new Map())
-  const [type, setType] = useState('')
-  const [groups, setGroups] = useState<MapGroup[]>(DEFAULT_MAP_GROUPS)
+  const [type, setType] = useBackState('fleet-map.type', '')
+  const [groups, setGroups] = useBackState<MapGroup[]>('fleet-map.groups', DEFAULT_MAP_GROUPS)
   const [pick, setPick] = useState<Pick>(null)
-  const [colourBy, setColourBy] = useState<ColourBy>('state')
+  const [colourBy, setColourBy] = useBackState<ColourBy>('fleet-map.colour', 'state')
   useEffect(() => { let live = true; void loadDepotTowns().then((m) => { if (live) setTowns(m) }); return () => { live = false } }, [])
   useEffect(() => {
     if (!pick) return

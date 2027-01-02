@@ -9,6 +9,7 @@ import { toastOk } from '../ui/Toast'
 import { fmtDay } from '../ui/format'
 import { addCustomer, addList, addRemark, setNextCall, today, type Customer, type Kind, type MyList, type Theirs } from '../../lib/myLists'
 import { between, plus, type Rhythm, type Turn, type Why } from '../../lib/whoToCall'
+import { useBackState } from '../../lib/backState'
 
 export type Who = Turn<Customer>
 const WORD: Record<Why, string> = { call: 'Planned call', quiet: 'Gone quiet', due: 'Due to book', once: 'Not back yet' }
@@ -45,7 +46,7 @@ function Strip({ r, label }: { r: Rhythm; label: string }) {
 
 /** "Who to call today": customers later than their own booking rhythm, and the calls the person planned. */
 export function WhoToCall({ who, sales, theirs, open, reload }: { who: Who[]; sales: MyList[]; theirs: Theirs; open: (list: string, customer: string) => void; reload: () => Promise<void> }) {
-  const [all, setAll] = useState(false), [only, setOnly] = useState<Why | ''>(''), [at, setAt] = useState<Who | null>(null)
+  const [all, setAll] = useBackState('who-to-call.all', false), [only, setOnly] = useBackState<Why | ''>('who-to-call.only', ''), [at, setAt] = useState<Who | null>(null)
   const tabs = (['call', 'quiet', 'due', 'once'] as const).map((k) => [k, who.filter((w) => w.why === k).length] as const).filter(([, n]) => n)
   const rows = useMemo(() => who.filter((w) => !only || w.why === only), [who, only]), shown = all ? rows : rows.slice(0, FIRST)
   return (

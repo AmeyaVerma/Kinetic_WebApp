@@ -188,7 +188,7 @@ export function AccountsPage() {
   const [from, setFrom] = useBackState('accounts.from', '')
   const [to, setTo] = useBackState('accounts.to', '')
   // card review (20 Dec): the Home "Unbilled shipments" card opens this list on its tile (?tile=unbilled)
-  const [tile, setTile] = useState<CountTile | null>(() => (new URLSearchParams(window.location.search).get('tile') === 'unbilled' ? 'unbilled' : null))
+  const [tile, setTile] = useBackState<CountTile | null>('accounts.tile', () => (new URLSearchParams(window.location.search).get('tile') === 'unbilled' ? 'unbilled' : null))
   const [xlsMsg, setXlsMsg] = useState('')
   const brandLogo = useCompanyBrand().logoUrl
   const user = useCurrentUser()

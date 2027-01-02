@@ -8,6 +8,7 @@ import { todayIso } from '../ops/format'
 import { useDataStore } from '../../store/useDataStore'
 import { laneOf, loadCapacity, loadEnquiries, type Enquiry } from '../../lib/enquiries'
 import { agentLag, averageLag, givenPerMonth, lossCounts, strongestPerLane, totalsOf, winBy } from './enquiryStats'
+import { useBackState } from '../../lib/backState'
 
 /**
  * RKS change 6 (19 Dec): the Enquiries tab in Reports, Admin only (the tab shows only to an Admin and the enquiry tables refuse
@@ -38,7 +39,7 @@ export function EnquiryReports({ rows, scope }: { rows: OpsRow[]; scope: Scope }
   const [all, setAll] = useState<Enquiry[] | null>(null)
   const [cap, setCap] = useState<Map<string, number | null>>(new Map())
   const [err, setErr] = useState('')
-  const [by, setBy] = useState<By>('lane')
+  const [by, setBy] = useBackState<By>('enquiry-reports.by', 'lane')
   const { parties, fetchParties } = useDataStore()
   useEffect(() => { if (parties.length === 0) fetchParties() }, [parties.length, fetchParties])
   useEffect(() => {

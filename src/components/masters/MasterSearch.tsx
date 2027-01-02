@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Search } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
+import { useBackState } from '../../lib/backState'
 
 interface Hit { kind: string; label: string; sub: string; to: string }
 
@@ -36,7 +37,7 @@ const SOURCES: Source[] = [
  * Each list is asked for its first 5 matches; a list the person cannot read simply returns nothing.
  */
 export function MasterSearch() {
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('masters.find', '')
   const [hits, setHits] = useState<Hit[] | null>(null)
   useEffect(() => {
     const term = clean(q)

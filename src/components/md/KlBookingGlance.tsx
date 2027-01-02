@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { markGlance } from '../../lib/backState'
 import { ArrowLeft } from 'lucide-react'
+import { BackLink } from '../ui/BackLink'
 import { supabase } from '../../lib/supabaseClient'
 import { shortDay } from '../../lib/bookingGlance'
 import { klKind, mblWords } from '../../lib/klGlance'
@@ -84,9 +86,9 @@ function Glance({ id }: { id: string }) {
     return () => { on = false }
   }, [id, again])
   const changed = useCallback(() => setAgain((n) => n + 1), [])
-  const back = () => { if ((window.history.state as { idx?: number } | null)?.idx) nav(-1); else nav('/nvocc') }
+  useEffect(() => markGlance(), [sp]) // its own page for Back, beside the full booking at the same address
   const actions = <div className="flex flex-wrap gap-2">
-    <button type="button" className="ops-btn" onClick={back}><ArrowLeft size={15} aria-hidden="true" />Back</button>
+    <BackLink to="/nvocc" className="ops-btn no-underline" data-testid="glance-back"><ArrowLeft size={15} aria-hidden="true" />Bookings</BackLink>
     <Link className="ops-btn no-underline" to={`/nvocc/${id}?full=1`} data-testid="open-full">Open full booking</Link>
   </div>
   if (!m || !g) return (

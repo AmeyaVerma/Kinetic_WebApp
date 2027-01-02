@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
-import { stepsBackTo } from '../../lib/backState'
+import { stepBefore } from '../../lib/backState'
+import { BackStep } from '../../components/ui/BackLink'
 import { isKineticCompany, isRksCompany } from '../../lib/company'
 import { usePartyGate } from '../../lib/kycBlock'
 import { usePortCountries } from '../../lib/portCountry'
@@ -39,7 +39,6 @@ function Page() {
   const [ocean, setOcean] = useState(sp.get('ocean') ?? ''), [inc, setInc] = useState(sp.get('incentive') ?? ''), [line, setLine] = useState(sp.get('line') ?? ''), [nv, setNv] = useState<boolean | null>(kl ? (sp.get('nv') === '1' ? true : sp.get('line') ? false : null) : false)
   const [busy, setBusy] = useState(false), [err, setErr] = useState(''), key = useRef(newFormKey()), alert = useRef<HTMLParagraphElement>(null)
   const gate = usePartyGate(party.id), lands = usePortCountries([pol.id, pod.id]), countryOf = (p: Pick) => (p.id ? lands[p.id] : undefined)
-  const [from] = useState(() => (stepsBackTo('/rates') === 1 ? ['/rates', 'Rates'] : stepsBackTo('/home') === 1 ? ['/home', 'Home'] : null))
 
   // from the quote helper: the names become the master's own entries; one that is not there exactly once is left to pick
   useEffect(() => {
@@ -74,9 +73,9 @@ function Page() {
     toastOk(`${made.ref} is made. Staff are told to fill in the rest.`)
     go(made.nv ? `/nvocc/${encodeURIComponent(made.ref)}` : `/freight/${made.id}`, { replace: true })
   }
-  const back = () => { if (from) go(-1); else go('/home') }
+  const back = () => { if (stepBefore()) go(-1); else go('/home') }
   return <OpsPage title="Quick booking" sub="Five things, then staff fill in the rest">
-    <InHero><div className="flex"><Link to={from?.[0] ?? '/home'} className="ops-btn no-underline" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); back() }}><ArrowLeft size={15} aria-hidden="true" /> Back to {from?.[1] ?? 'Home'}</Link></div></InHero>
+    <InHero><div className="flex"><BackStep to="/home" name="Home" /></div></InHero>
     <form className="qb" autoComplete="off" onInput={() => setErr('')} onSubmit={(e) => { e.preventDefault(); void make() }} data-testid="quick-form"><Card>
       <div className="qb-grid">
         {kl && <div className="w"><span className="qb-lab">Kind of booking</span><div className="oex-tabs" role="group" aria-label="Kind of booking">{([[false, 'Freight forwarding'], [true, 'NVOCC']] as const).map(([v, t]) => <button key={t} type="button" aria-pressed={nv === v} className={`ops-btn mr-2 ${nv === v ? 'ops-btn-primary' : ''}`} onClick={() => setNv(v)}>{t}</button>)}</div></div>}

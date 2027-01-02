@@ -10,6 +10,7 @@ import { fmtDay } from '../ui/format'
 import { MasterExcelButton } from '../masters/MasterExcelButton'
 import { useStatesOf } from '../../lib/geo'
 import { addCustomer, addRemark, ago, callDue, dropRemark, hide, loadRemarks, loadTheirs, quiet, saveCustomer, today, type Customer, type CustomerForm, type Kind, type MyList, type Person, type Remark, type Shared, type Theirs } from '../../lib/myLists'
+import { useBackState } from '../../lib/backState'
 
 type Show = 'all' | 'due' | 'quiet'
 const letters = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
@@ -23,7 +24,7 @@ const lines = (c: Customer, k: keyof Person) => c.people.map((p) => p[k]).join('
 export function SalesList({ list, lists, customers, shared, theirs, picked, pick, reload, onRename, onDelete }: {
   list: MyList; lists: MyList[]; customers: Customer[]; shared: Shared[]; theirs: Theirs; picked: string; pick: (id: string) => void; reload: () => Promise<void>; onRename: () => void; onDelete: () => Promise<string | null>
 }) {
-  const [q, setQ] = useState(''), [show, setShow] = useState<Show>('all')
+  const [q, setQ] = useBackState('sales-list.q', ''), [show, setShow] = useBackState<Show>('sales-list.show', 'all')
   const one = customers.find((c) => c.id === picked), adding = picked === 'new'
   const rows = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean)

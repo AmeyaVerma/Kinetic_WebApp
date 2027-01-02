@@ -7,6 +7,7 @@ import { readMissing } from '../../lib/lineInvoiceRead'
 import { portName } from '../../lib/localCharges'
 import { Card } from '../ui/Card'
 import { Say } from './bits'
+import { useBackState } from '../../lib/backState'
 
 /** RKS, Local charges (kr/011, SQL 4004): what each shipping line charges us per POL and POD, read from the lines' local invoices uploaded on the bookings. Nothing is typed here. */
 interface Charge { name: string; size: string | null; cur: string; rate: number; low: number; high: number; on: number; of: number | null; last_on: string; last_ref: string; per: 'bl' | 'container'; rare: boolean }
@@ -62,7 +63,7 @@ const Pick = ({ label, value, all, list, onChange }: { label: string; value: str
 
 export function LineCharges() {
   const [rows, setRows] = useState<Route[] | null>(null); const [bad, setBad] = useState('')
-  const [line, setLine] = useState(''), [pol, setPol] = useState(''), [pod, setPod] = useState('')
+  const [line, setLine] = useBackState('line-charges.line', ''), [pol, setPol] = useBackState('line-charges.pol', ''), [pod, setPod] = useBackState('line-charges.pod', '')
   const load = useCallback(async () => { const { data, error } = await supabase.rpc('line_charges_list'); if (error) setBad(error.message); else { setBad(''); setRows((data as Route[]) ?? []) } }, [])
   useEffect(() => { void load() }, [load])
   // line invoices nobody opened yet are read once here, as the invoicing tab does it, so their charges come in too

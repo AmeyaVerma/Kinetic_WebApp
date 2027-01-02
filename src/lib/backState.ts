@@ -29,7 +29,10 @@ interface Book {
   v: string[]
   /** tokens oldest first, so old ones can be dropped */
   t: string[]
+  /** entry token -> the step it was opened from, its path, its name in the browser tab, and whether it is a booking's short page (MD view) */
+  c: Record<string, Step>
 }
+interface Step { f?: string; p: string; n?: string; g?: 1 }
 
 const BOOK = 'sd.back.book.v1'
 const VAL = 'sd.back.v1:'
@@ -42,7 +45,7 @@ function store(): Store | null {
 let book: Book | null = null
 function readBook(s: Store | null): Book {
   if (book) return book
-  let b: Book = { k: {}, i: {}, p: {}, v: [], t: [] }
+  let b: Book = { k: {}, i: {}, p: {}, v: [], t: [], c: {} }
   try { const raw = s?.getItem(BOOK); if (raw) b = { ...b, ...(JSON.parse(raw) as Partial<Book>) } } catch { /* broken: start again */ }
   book = b
   return b
@@ -61,6 +64,7 @@ function prune(s: Store | null, b: Book) {
   const gone = new Set(b.t.splice(0, b.t.length - MAX_TOKENS))
   for (const [k, t] of Object.entries(b.k)) if (gone.has(t)) delete b.k[k]
   for (const [i, t] of Object.entries(b.i)) if (gone.has(t)) { delete b.i[i]; delete b.p[i] }
+  for (const t of gone) delete b.c[t]
   b.v = b.v.filter((x) => !gone.has(x.split('|')[0]))
   if (!s?.key || typeof s.length !== 'number') return
   const drop: string[] = []
@@ -94,22 +98,21 @@ export function tokenFor(key: string, nav: Nav, idx: number, s: Store | null = s
 }
 
 let current = ''
-let currentIdx = 0
 let lastScope = ''
 let returning = false
-/** history positions this app has shown since this page load (an older load's position may hold another site's page) */
-const seenIdx = new Set<number>()
 
 /**
  * Called by the shell on every render, before the page under it renders.
  * Returns the scope (entry token and path) the page's kept state lives under.
  */
 export function trackEntry(key: string, nav: Nav, pathname: string, idx = historyIdx(), s: Store | null = store()): string {
-  const scope = `${tokenFor(key, nav, idx, s)}|${pathname}`
-  currentIdx = idx
-  seenIdx.add(idx)
+  const before = lastScope.split('|')[0], token = tokenFor(key, nav, idx, s), scope = `${token}|${pathname}`
   if (scope !== lastScope) {
     const b = readBook(s)
+    // opened from the page that was on screen; that stays true after a reload, and whatever other pages this tab showed later
+    const step = b.c[token]
+    if (!step) b.c[token] = { p: pathname, ...(nav === 'PUSH' && before && before !== token ? { f: before } : {}) }
+    else if (step.p !== pathname) { step.p = pathname; delete step.n; delete step.g }
     returning = b.v.includes(scope)
     if (!returning) b.v.push(scope)
     if (b.v.length > MAX_TOKENS * 4) b.v.splice(0, b.v.length - MAX_TOKENS * 4)
@@ -135,19 +138,60 @@ export function isReturning(): boolean {
   return returning
 }
 
+/** What the page on screen is called (the browser tab's title), for the Back button of the page opened from it. */
+export function nameStep(name: string, s: Store | null = store()) {
+  const b = readBook(s), step = b.c[current.split('|')[0]]
+  if (!step || !name || step.n === name) return
+  step.n = name; saveBook(s)
+}
+
+/** A booking's short page in the MD view: the same address as the full booking, but a page of its own for Back. */
+export function markGlance(s: Store | null = store()) {
+  const b = readBook(s), step = b.c[current.split('|')[0]]
+  if (step && !step.g) { step.g = 1; saveBook(s) }
+}
+
+export interface Came { steps: number; path: string; name: string; glance: boolean }
+
+/** The steps before the page on screen, nearest first. They stop where this tab's history with the app starts. */
+function* stepsBefore(): Generator<Came & { now: Step }> {
+  const b = readBook(store()), now = b.c[current.split('|')[0]]
+  let at = now
+  for (let n = 1; at?.f && n <= MAX_TOKENS; n++) {
+    at = b.c[at.f]
+    if (!at) return
+    yield { steps: n, path: at.p, name: at.n ?? '', glance: !!at.g, now }
+  }
+}
+
 /** The path shown one step back in this tab's history, if this app shows it. */
 export function previousPath(): string | null {
-  if (!seenIdx.has(currentIdx - 1)) return null
-  return readBook(store()).p[String(currentIdx - 1)] ?? null
+  return stepBefore()?.path ?? null
+}
+
+/** The step before this one, be it the same page with another view open. */
+export function stepBefore(): Came | null {
+  for (const s of stepsBefore()) return s
+  return null
+}
+
+/** Forms that are finished with once saved: Back from the record they made goes to where the form was opened from. */
+const FORM = /\/(new|add|import)$/
+
+/** The page the person came to this one from, passing over the steps made inside this page (a tab, an opened invoice). */
+export function cameFrom(): Came | null {
+  for (const s of stepsBefore()) {
+    if (FORM.test(s.path)) continue
+    if (s.path !== s.now.p || (s.glance && !s.now.g)) return s
+  }
+  return null
 }
 
 /** How many steps back `path` is, passing over the steps made inside the page on screen (a tab, an opened invoice). Null when another page is in between. */
 export function stepsBackTo(path: string): number | null {
-  const p = readBook(store()).p, now = p[String(currentIdx)]
-  for (let n = 1; seenIdx.has(currentIdx - n); n++) {
-    const at = p[String(currentIdx - n)]
-    if (at === path) return n
-    if (at !== now) return null
+  for (const s of stepsBefore()) {
+    if (s.path === path) return s.steps
+    if (s.path !== s.now.p) return null
   }
   return null
 }
@@ -198,20 +242,39 @@ export function pageKey(scope: string, pathname: string, seeded: boolean): strin
   return key
 }
 
+/** The values on screen now, each able to write itself under another step. */
+const onScreen = new Set<(scope: string) => void>()
+
+/**
+ * A step made inside the page (a tab, a list opened on the same address) leaves its parts standing, so what they hold is the view of
+ * the new step too. The shell calls this once such a step is on screen; without it, coming back to that step from another page showed
+ * the page's defaults.
+ */
+export function keepOnStep(scope: string, before: string) {
+  if (scope !== before && scope.split('|')[1] === before.split('|')[1]) for (const keep of [...onScreen]) keep(scope)
+}
+
 /**
  * useState that comes back on Back, Forward and reload. Use it for what a person picked on a list screen (tab, chip, filter,
  * search, sort, page). An empty name makes it a plain useState.
  */
 export function useBackState<T>(name: string, init: T | (() => T)): [T, Dispatch<SetStateAction<T>>] {
-  const scope = useRef(currentScope())
+  const scope = useRef(currentScope()), latest = useRef<T>(undefined as T)
   const [value, setValue] = useState<T>(() => {
     const kept = name ? entryGet<T>(name, scope.current) : undefined
     return kept !== undefined ? kept : typeof init === 'function' ? (init as () => T)() : init
   })
   useEffect(() => {
     // written as soon as it is shown, so the screen comes back exactly as it was left
+    latest.current = value
     if (name) entrySet(name, value, scope.current)
   }, [name, value])
+  useEffect(() => {
+    if (!name) return
+    const keep = (to: string) => { scope.current = to; entrySet(name, latest.current, to) }
+    onScreen.add(keep)
+    return () => { onScreen.delete(keep) }
+  }, [name])
   return [value, setValue]
 }
 
@@ -224,5 +287,5 @@ export function useCameBack(): boolean {
 /** For tests: forget everything held in memory. */
 export function _resetForTest() {
   pageKeys.clear(); lastKey = { scope: '', path: '', key: '' }
-  book = null; current = ''; currentIdx = 0; lastScope = ''; returning = false; firstOfLoad = true; seenIdx.clear()
+  book = null; current = ''; lastScope = ''; returning = false; firstOfLoad = true; onScreen.clear()
 }

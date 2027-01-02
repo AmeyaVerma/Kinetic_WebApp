@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowUpRight, CheckCircle2, ListChecks } from 'lucide-react'
 import { Modal } from '../../ui/Modal'
@@ -11,6 +10,7 @@ import { markEntered, partSums, PART_HELP, PARTS, pickRows, useZohoNotClosed, ty
 import { amountIn } from '../shared'
 import { FinTable, RuleNote, type FinCol } from './ui'
 import { inrShort } from './staffFinanceCalc'
+import { useBackState } from '../../../lib/backState'
 
 type Pick = '' | 'all' | ZohoPart
 const pathOf = (r: NotClosed) => (r.part === 'bank' ? '/finance/bank?only=unmatched' : r.ref ? `/${r.freight ? 'freight' : 'nvocc'}/${encodeURIComponent(r.ref)}${r.part === 'bill_open' || r.part === 'bill_missing' ? '' : '?tab=invoicing'}` : undefined)
@@ -20,7 +20,7 @@ export function ZohoNotClosedCard() {
   const nav = useNavigate(), off = useNoZoho()
   const { rows, error, again } = useZohoNotClosed()
   const [open, setOpen] = useUrlParam<Pick>('znot', '', (v) => v === 'all' || PARTS.some((p) => p.key === v))
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('zoho-not-closed.q', '')
   if (rows === null) return error ? <section className="rounded-[14px] border border-border bg-surface px-5 py-4 text-[12.5px] text-danger">{error} <button type="button" className="font-medium text-accent hover:underline" onClick={again}>Try again</button></section> : null
   const sums = rows ? partSums(rows) : [], n = rows?.length ?? 0
   const list = rows && open ? pickRows(rows, open, q) : []

@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Filter, Pencil, Plus, Tr
 import { supabase } from '../../lib/supabaseClient'
 import { toast } from '../ui/Toast'
 import { loadRows, type WbRow, type WbSheet } from './api'
+import { useBackState } from '../../lib/backState'
 
 type Sort = { col: number; dir: 1 | -1 } | null
 const PAGE = 200
@@ -34,8 +35,8 @@ function compare(a: string, b: string): number {
 export function SheetView({ sheet, initialFilter, onColumns, onEdited }: { sheet: WbSheet; initialFilter?: string; onColumns: (cols: string[]) => void; onEdited: () => void }) {
   const [rows, setRows] = useState<WbRow[] | null>(null)
   const [err, setErr] = useState('')
-  const [sort, setSort] = useState<Sort>(null)
-  const [q, setQ] = useState(initialFilter ?? '')
+  const [sort, setSort] = useBackState<Sort>('sheet-view.sort', null)
+  const [q, setQ] = useBackState('sheet-view.q', initialFilter ?? '')
   const [showFilters, setShowFilters] = useState(false)
   const [colFilter, setColFilter] = useState<Record<number, string>>({})
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())

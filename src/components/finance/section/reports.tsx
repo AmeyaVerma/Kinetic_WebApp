@@ -18,6 +18,7 @@ import { useCompanyKind } from '../../../lib/company'
 import { STAFF_REPORT_BODY } from './StaffFinance'
 import { fp, isFx } from './fxFinance'
 import { STAFF_REPORTS } from './staffFinanceCalc'
+import { useBackState } from '../../../lib/backState'
 
 function moneyCol<R>(key: string, label: string, get: (r: R) => Money | null | undefined, showIn: ShowIn, profit = false): FinCol<R> {
   return { key, label: `${label} (${showIn})`, num: true, value: (r) => moneyRaw(get(r), showIn), render: (r) => <MoneyText m={get(r)} showIn={showIn} profit={profit} /> }
@@ -144,7 +145,7 @@ export function FinanceReport() {
 function GpPerTeuReport() {
   const f = useFinanceFilters()
   const go = useFinanceNav()
-  const [by, setBy] = useState<'month' | 'customer' | 'lane'>('month')
+  const [by, setBy] = useBackState<'month' | 'customer' | 'lane'>('fin-gp-teu.by', 'month')
   const rows = useFeed(() => gpPerTeu(f.query, by), [f.query.company, f.query.from, f.query.to, by])
   return (
     <div className="space-y-3">

@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
-import { stepsBackTo } from '../../lib/backState'
+import { BackStep } from '../../components/ui/BackLink'
 import { isKineticCompany, isRksCompany } from '../../lib/company'
 import { dayWord, inR, us, type CompanyFigures, type FBooking, type Span } from '../../lib/companyFigures'
 import { agentRate, agentsIn, akey, avgDays, daysOf, dayWords, ongoing, rebatesOf, slowest, wrongDates, type AgentData, type AgentRow } from '../../lib/agentFigures'
@@ -56,7 +55,7 @@ function Page() {
   const name = who && d && x ? [...d.bookings, ...x.board.rows].find((b) => akey(b) === who && b.agent)?.agent ?? 'Agent not found' : null
   return <OpsPage title={who ? name ?? 'Agent' : 'Agents'} sub={spanLine(span)}>
     <InHero><div className="flex flex-wrap items-center gap-3">
-      {who && <Back key={who} to={link()} />}<SpanPicker span={span} onPick={set} />
+      {who && <BackStep to={link()} name="Agents" testId="agents-back" />}<SpanPicker span={span} onPick={set} />
       <span className="flex flex-wrap gap-2">{who ? id && <><Link className="ops-btn no-underline" to={`/agents/${id}`} data-testid="agent-details">Details and papers</Link><Link className="ops-btn ops-btn-primary no-underline" to={`/soa/${id}/${todayIso().slice(0, 7)}`} data-testid="agent-soa">Agent SOA</Link></>
         : <Link className="ops-btn no-underline" to={`${PATH}?list=agents`} data-testid="open-list">All agents</Link>}</span>
     </div></InHero>
@@ -64,10 +63,6 @@ function Page() {
       : !d || !x ? <Card><div className="space-y-3 p-5" aria-busy="true">{[0, 1, 2, 3].map((i) => <span key={i} className="shimmer block h-10 rounded-chip" />)}</div></Card>
         : <div className="space-y-4" data-testid={`agents-view-${who ? 'one' : 'main'}`}>{who ? <One who={who} name={name!} d={d} x={x} span={span} /> : <Main d={d} x={x} span={span} link={link} />}</div>}
   </OpsPage>
-}
-function Back({ to }: { to: string }) {
-  const go = useNavigate(), [from] = useState(() => ([[PATH, 'Agents'], ['/home', 'Home'], ['/profit', 'Profit'], ['/company', 'Company report']] as const).find(([p]) => stepsBackTo(p) === 1))
-  return <Link to={to} className="ops-btn no-underline" data-testid="agents-back" onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button || !from) return; e.preventDefault(); go(-1) }}><ArrowLeft size={15} aria-hidden="true" /> Back to {from?.[1] ?? 'Agents'}</Link>
 }
 const Days = ({ n }: { n: number | null }) => (n === null ? dash : <span className={tone(n)}>{dayWords(n)}</span>)
 function Wrong({ rows }: { rows: FBooking[] }) {

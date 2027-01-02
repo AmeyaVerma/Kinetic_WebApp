@@ -9,6 +9,7 @@ import type { AppUser } from '../../store/useAuthStore'
 import type { AccGrant, AccItem, AccRole } from './RolesEditor'
 import { fmtDate } from '../../lib/dates'
 import { firstName } from '../../lib/firstName'
+import { useBackState } from '../../lib/backState'
 
 /* Redesign W6 (pages 38, 42, 45): one person. Roles and companies, Add a role, single changes from the role with who and when,
    Reset to role, Preview as person (read only). Fedrex adds yards. Lines that come from a role are tagged "From <role>". */
@@ -27,7 +28,7 @@ export function PersonAccess({ person, company, items, roles, grants, userRoles,
 }) {
   const setPreviewAs = useAuthStore((s) => s.setPreviewAs)
   const [msg, setMsg] = useState<string | null>(null)
-  const [q, setQ] = useState('')
+  const [q, setQ] = useBackState('person-access.q', '')
   const [pick, setPick] = useState<string>('')
   const [reason, setReason] = useState('')
 

@@ -2,6 +2,7 @@ import { logExport } from '../../lib/exportLog'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { OverlayDialog } from '../../components/ui/OverlayDialog'
 import { Link, Navigate, useParams } from 'react-router-dom'
+import { BackLink } from '../../components/ui/BackLink'
 import { supabase } from '../../lib/supabaseClient'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import { useAccess } from '../../lib/access'
@@ -175,7 +176,7 @@ export function SoaMonthPage() {
     <div className="-m-1 space-y-6 rounded-[18px] bg-surface-2 p-6 text-heading">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Link to="/soa" className="text-xs font-medium text-acc hover:underline">← Statement of Account</Link>
+          <BackLink to="/soa" className="text-xs font-medium text-acc hover:underline">← Statement of Account</BackLink>
           <h1 className="mt-1 text-2xl font-bold text-heading">{agent} · {monthTitle(ym)}</h1>
           <p className="text-[14px] text-muted"><b style={{ color: STATUS_TONE[m.status] }}>{m.status === 'Finalised' ? 'Finalised, awaiting receipt' : m.status}</b> · {m.currency}{m.finalised_by && m.status !== 'Draft' && m.status !== 'Reopened' ? ` · finalised by ${m.finalised_by} on ${fmtDate(m.finalised_at)}` : ''}{m.status === 'Completed' && m.completed_by ? ` · completed by ${m.completed_by} on ${fmtDate(m.completed_at)}` : ''}</p>
         </div>
