@@ -26,7 +26,7 @@ export const PREVIEW_READS: ReadonlySet<string> = new Set((
   + 'kl_own_port_list kl_port_invoice_check kl_port_invoice_list kl_port_match kl_portal_docs_staff kl_portal_me kl_release_problem kl_release_state kl_seal_history kl_seals '
   + 'kl_settlement_list kl_settlement_our_copy kl_settlement_sheet kl_si_list kl_slot_rate_match kl_stages kl_surrender_board kl_tariff_ports kl_tdr_list kl_tt_history '
   + 'kl_tt_list kl_voyage_bookings kl_who_changed kl_zoho_state kyc_block_settings kyc_override_request_for kyc_override_requests_waiting kyc_overrides_list kyc_tenant '
-  + 'kyc_waiting last_update_of lc_agent lc_agreement_diffs lc_check_lines lc_customer lc_for_invoice lc_history lc_past_invoices lc_ports_list lc_sheet lc_sheet_get line_charges_list '
+  + 'booking_locals_get kyc_waiting last_update_of lc_agent lc_agreement_diffs lc_check_lines lc_customer lc_for_invoice lc_history lc_past_invoices lc_ports_list lc_sheet lc_sheet_get line_charges_list '
   + 'line_invoice_of_file link_suggestions list_deleted_invoices list_deleted_invoices_detail login_lock_of login_lock_status login_otp_needed maintenance_status '
   + 'md_company_report md_report_list md_report_read mention_members mfa_my_backup_left mfa_overview mis_report_data monthly_pack my_access my_closed_date_grant_until my_draft_deletable my_features no_dues_banner '
   + 'no_dues_for_party no_dues_list no_dues_years nv_doc_makers nv_docs_removed nvocc_boxes_on nvocc_purchase_invoice_status office_expenses office_history ops_group_volumes otp_enabled '

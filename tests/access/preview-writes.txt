@@ -44,6 +44,7 @@ bl_si_read_save
 bl_sync_apply
 bl_use_value
 booking_clear_for_reuse
+booking_locals_save
 booking_rate_parts_save
 cfs_apply_preset
 cfs_approvers_set
