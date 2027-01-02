@@ -18,7 +18,7 @@ import { todayIso } from '../ops/format'
 import { toast, toastError } from '../ui/Toast'
 
 /** Settings, help and the maker of one paper hold no list to take along. */
-const NO_LIST = /^\/(settings|my-settings|help|my-kyc|freight\/new|master\/[^?]+\/new|nvocc\/[^/]+\/bl)(\/|$)/
+const NO_LIST = /^\/(settings|my-settings|help|my-kyc|quick-booking|freight\/new|master\/[^?]+\/new|nvocc\/[^/]+\/bl)(\/|$)/
 
 /**
  * Siddharth, 30 Dec: "some pages in md view and normal view cannot take the data export on excel or pdf ... make sure all pages have this feature".

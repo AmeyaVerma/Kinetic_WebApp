@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Quick booking: party, ports and sell make the booking
+
+Built in Kin/Rks Dev (`kr/160`). RKS and Kinetic, freight forwarding and NVOCC. Changes 10 and 33 of the January 2027 document. Goes live after `kr/159`.
+
+- **160** Admins make a booking with five fields: booking party, POL, POD, FPOD and sell (ocean freight and incentive, USD per TEU). It gets its number at once; staff get a notification and a "Quick bookings to fill in" card on Home that says what is missing. The sell goes into the rates when the containers are entered, a 40' as two TEUs. Opened from Home (black card in the MD view, button for Siddharth and Seema) and from every line of the quote helper, filled in.
+
+**Live steps:** SQL 4085, then the website.
+
+**Roll back:** revert the merge commit of `kr/160`, then `4085_undo.sql`.
+
 ## (waiting for approval) Rates page: what we did before, buy trend, missing rates, quote helper
 
 Built in Kin/Rks Dev (`kr/159`). RKS and Kinetic, freight forwarding and NVOCC. Changes 7, 15, 17 and 33 of the January 2027 document. Goes live after `kr/158`.

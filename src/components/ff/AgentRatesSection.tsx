@@ -1,4 +1,5 @@
 import { fmtDate, fmtDateTime } from '../../lib/dates'
+import { KeptSell } from '../quick/QuickParts'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '../ui/Button'
@@ -270,7 +271,7 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
       {showProfit && <p className="mt-2 text-[13px]" data-testid="rates-profit">Freight profit <b className={whole ? profitTone(calc.profitUsd) : 'font-normal'}>{!whole ? 'not known until the ocean freight and the buy are in' : calc.profitUsd === null ? 'no exchange rate' : `${calc.profitUsd < 0 ? '−' : ''}USD ${fig(Math.abs(calc.profitUsd))}`}</b></p>}
     </div>
   )
-  const body = rows.length === 0 ? (
+  const main = rows.length === 0 ? (
     <p className="rounded-btn border border-dashed border-line px-3 py-4 text-center text-[13px] text-muted">{failed ? 'The rates could not be read. Reload the page.' : 'No containers on this booking yet. Rates open here for each container type once they are added.'}</p>
   ) : (
     <form ref={form} className="space-y-4" autoComplete="off" onSubmit={(e) => { e.preventDefault(); void save() }}>
@@ -300,6 +301,8 @@ export function AgentRatesSection({ shipmentDbId, agentId, direction, onNoteCrea
       {totals}
     </form>
   )
+
+  const body = <>{showProfit && shipmentDbId && <KeptSell id={shipmentDbId} key={base} />}{main}</>
 
   if (card) return (
     <BkCard title={<>Rates card <span className="bk-muted ml-1 text-[12px] font-normal">{units}</span></>} tag={<AdminOnlyTag />}>

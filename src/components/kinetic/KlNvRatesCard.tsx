@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { KeptSell } from '../quick/QuickParts'
 import type { Booking } from '../../lib/types'
 import { useKlMoney } from '../../lib/klMoney'
 import { supabase } from '../../lib/supabaseClient'
@@ -143,6 +144,7 @@ export function KlNvRatesCard({ booking, locked, onMore }: { booking: Booking; l
     <BkCard title={<>Rates card <span className="bk-muted ml-1 text-[12px] font-normal">{units}</span></>} tag={<AdminOnlyTag />}>
       <div ref={box} data-testid="nv-rates">
         <form className="space-y-4" autoComplete="off" onSubmit={(e) => { e.preventDefault(); void save() }}>
+          <KeptSell id={id} nv key={`${buys.length}`} />
           {!buys.length && <p className="bk-muted text-[13px]">No containers on this booking yet. Rates open here for each container type once they are added.</p>}
           {buys.map((r, i) => (
             <section key={r.boxType} aria-label={`Rates for ${r.boxType}`} className={i ? 'border-t pt-3' : ''} style={i ? line : undefined}>

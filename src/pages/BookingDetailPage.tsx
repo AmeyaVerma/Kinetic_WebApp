@@ -49,6 +49,7 @@ import { KlSendMenu } from '../components/kinetic/KlSendMenu'
 import { useKlBookingStatus } from '../components/kinetic/KlBookingStatus'
 import { Bk, BkCard, Skel } from '../components/rks-booking/ui'
 import { CommentsView } from '../components/rks-booking/CommentsView'
+import { QuickMissing } from '../components/quick/QuickParts'
 import { KlBookingHeader } from '../components/kinetic/KlBookingHeader'
 import { KlBookingTopWired, KlEditButtons, KlLeftCard } from '../components/kinetic/KlBookingTop'
 import { KlPapersCard } from '../components/kinetic/KlPapersCard'
@@ -529,6 +530,7 @@ function KlNvoccBody({ booking, klStatus, klWait, isAdmin, allocated, boxCount, 
     <>
       {booking.demo && <p className="bk-note bk-note-warn mt-2"><strong>Demo row.</strong> This booking was imported from the historical spreadsheet and never saved to the database, so it cannot be edited or have documents generated, and it is left out of every KPI.</p>}
       {/* 21 Dec: SI, VGM and gate cut-offs, missed or within 3 days, read with Kinetic's own step ticks; reread when the tab changes */}
+      {booking.dbId && <QuickMissing id={booking.dbId} seen={booking} />}
       <KlCutoffStrip bookingId={booking.dbId} version={`${tab}:${entries.length}:${allocated.length}`} />
     </>
   )

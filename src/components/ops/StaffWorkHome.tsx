@@ -1,4 +1,5 @@
 import { useDepositsPart } from '../deposits/DepositsHome'
+import { QuickOpenCard } from '../quick/QuickParts'
 import { DocDropCard } from '../home/DocDropCard'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -261,6 +262,7 @@ export function StaffWorkHome({ cards, kl }: { cards: HomeCards; kl?: { actions:
       </div>
 
       {!!links.rows?.length && <LinkSuggestionsCard rows={links.rows} reload={links.load} />}
+      <QuickOpenCard />
       <HomeSection id="due" title="Due before sailing and arrival" lay="pairs" parts={[
         noBl !== null && { key: 'nobl', n: noBl?.rows.length, done: noBl && !noBl.rows.length ? { text: 'HBL and MBL: all received', note: blLeftOut(noBl) || undefined } : null, node: (row) => <BlNotInCard data={noBl} wide={row} /> },
         igmPart(igm),

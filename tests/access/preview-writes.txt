@@ -250,6 +250,7 @@ purchase_pick_set
 push_subscribe
 push_unsubscribe
 put_back_record
+quick_booking
 raise_document_invoice
 raise_ff_exception
 rates_fill

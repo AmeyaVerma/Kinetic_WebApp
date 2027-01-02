@@ -10,6 +10,7 @@ import { withWish } from '../../lib/season'
 import { useFreightRights } from '../../lib/access'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, type NavigateFunction } from 'react-router-dom'
+import { QuickButton } from '../quick/QuickParts'
 import { InHero } from '../ui/heroSlot'
 import { ActionList, CountList, HeroFigures, Meters, MoreRows, SplitBar, WeekStrip } from '../ui/rksCards'
 import { Card, OpsPage, AdminOnly } from './ui'
@@ -219,6 +220,7 @@ export function RksAdminHome(p: {
     <OpsPage title={`${greetingNow()}${p.first ? `, ${p.first}` : ''}`} sub={todayLongNow()}
       actions={p.kl ? p.kl.actions : <>
         {p.cards.admin && !simple && <button type="button" className="ops-btn" onClick={() => p.nav('/enquiries?new=1')} data-testid="home-add-enquiry">Add enquiry</button>}
+        {p.canBook && <QuickButton />}
         {p.canBook && <button type="button" className="ops-btn ops-btn-primary" onClick={() => p.nav('/freight?new=1')}>New booking</button>}
       </>}>
       {p.err && <p className="ops-err">{p.err}</p>}
