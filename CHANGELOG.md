@@ -2,6 +2,13 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## 2 Jan 2027: Every port of the world in the sea port master (`claude/project-thread-q0iphj`)
+Built in the ports task of the rks-erp channel. RKS and Kinetic. Fedrex unchanged.
+- RKS and Kinetic each have every port of the official UN list (17,551 codes) with country and code. Ports that were there keep their names. "Also called" holds other spellings, and every port box searches them (Genoa finds Genova, JNPT finds Nhava Sheva). Big ports come first.
+- No page reads the whole port list any more (`src/lib/ports.ts`), so BLs, sheets and lists do not miss a port.
+**Live steps:** SQL 4120, the website, then the list is fetched and SQL 4121 (docs/release/claude-project-thread-q0iphj.md).
+**Roll back:** 4121_undo.sql, revert the merge, then 4120_undo.sql.
+
 ## (waiting for approval) Kinetic NVOCC: saved local charges on every booking, put into the local or the freight + locals invoice (`kr/183-saved-locals`)
 Every Kinetic NVOCC booking has its own list of local charges: the standard ones until saved, then its own. Ticked charges go into the local invoice, or into the freight invoice beside the freight, never twice. Admins set the rates; people who make invoices tick what applies.
 **Live steps:** run 4098_saved_locals.sql, then merge. **Roll back:** revert the merge, then 4098_undo.sql (the saved lists are kept).
