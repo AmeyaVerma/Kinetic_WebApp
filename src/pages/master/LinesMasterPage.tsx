@@ -15,6 +15,7 @@ import { useCompanyBrand } from '../../lib/useCompanyBrand'
 import { useFfKind } from '../../lib/company'
 import { MasterExcelButton } from '../../components/masters/MasterExcelButton'
 import { BackLink } from '../../components/ui/BackLink'
+import { capsName } from '../../lib/partyName'
 
 interface LineRow { id: string; name: string; code: string | null; website: string | null; active: boolean }
 
@@ -90,7 +91,7 @@ export function LinesMasterPage() {
 
   const add = async () => {
     if (!form.name.trim()) { setMsg('A line needs a name.'); return }
-    const { data, error } = await supabase.from('lines').insert({ name: form.name.trim(), code: form.code.trim() || null, website: form.website.trim() || null }).select()
+    const { data, error } = await supabase.from('lines').insert({ name: capsName(form.name), code: form.code.trim() || null, website: form.website.trim() || null }).select()
     if (error) { setMsg(error.code === '23505' ? 'That line is already in the master.' : error.message); return }
     setMsg(data && data.length > 0 ? 'Added.' : 'Sent to Approvals; it joins the list once approved.')
     setForm({ name: '', code: '', website: '' })

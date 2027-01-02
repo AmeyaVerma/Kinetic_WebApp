@@ -37,7 +37,7 @@ const GST_TREAT = ['Registered business', 'Unregistered business', 'Composition'
 const FIRM = ['Private limited', 'Public limited', 'LLP', 'Partnership', 'Proprietorship', 'Government', 'Other']
 const STATUS = ['Active', 'Inactive']
 const party: F[] = [
-  { k: 'name', label: 'Display name', wide: true }, { k: 'legal_name', label: 'Legal name (prints on invoices)', wide: true }, { k: 'code', label: 'Code' },
+  { k: 'name', label: 'Display name', wide: true, upper: true }, { k: 'legal_name', label: 'Legal name (prints on invoices)', wide: true, upper: true }, { k: 'code', label: 'Code' },
   { k: 'gstin', label: 'GSTIN', upper: true }, { k: 'pan', label: 'PAN', upper: true }, { k: 'gst_treatment', label: 'GST treatment', kind: 'select', opts: GST_TREAT },
   { k: 'address', label: 'Address', kind: 'area', wide: true }, { k: 'city', label: 'City' }, { k: 'state', label: 'State' }, { k: 'pincode', label: 'PIN code' },
   { k: 'contact_person', label: 'Contact person' }, { k: 'email', label: 'Email' }, { k: 'phone', label: 'Phone' },
@@ -51,9 +51,9 @@ export const MASTERS: Record<MasterTable, { noun: string; title: string; fields:
     fields: [...party, { k: 'tds_section', label: 'TDS section' }, { k: 'tds_pct', label: 'TDS %', kind: 'num' }, { k: 'bank_name', label: 'Bank' }, { k: 'bank_account', label: 'Account no.' }, { k: 'bank_ifsc', label: 'IFSC', upper: true }, { k: 'notes', label: 'Notes', kind: 'area', wide: true }, { k: 'status', label: 'Status', kind: 'select', opts: STATUS }],
     cols: [{ k: 'name', label: 'Vendor' }, { k: 'gstin', label: 'GSTIN' }, { k: 'tds_section', label: 'TDS' }, { k: 'tds_pct', label: 'TDS %', right: true }, { k: 'city', label: 'City' }, { k: 'status', label: 'Status' }] },
   cfs_parties: { noun: 'CHA, shipper or consignee', title: 'CHA, shipper, consignee', hint: 'Picked on the job order', activeKey: 'active', search: ['name', 'kind', 'address', 'gstin'],
-    fields: [{ k: 'kind', label: 'Kind', kind: 'select', opts: ['cha', 'shipper', 'consignee'] }, { k: 'name', label: 'Name', wide: true }, { k: 'address', label: 'Address', kind: 'area', wide: true }, { k: 'gstin', label: 'GSTIN', upper: true }, { k: 'pan', label: 'PAN', upper: true }, { k: 'active', label: 'In use', kind: 'bool' }],
+    fields: [{ k: 'kind', label: 'Kind', kind: 'select', opts: ['cha', 'shipper', 'consignee'] }, { k: 'name', label: 'Name', wide: true, upper: true }, { k: 'address', label: 'Address', kind: 'area', wide: true }, { k: 'gstin', label: 'GSTIN', upper: true }, { k: 'pan', label: 'PAN', upper: true }, { k: 'active', label: 'In use', kind: 'bool' }],
     cols: [{ k: 'name', label: 'Name' }, { k: 'kind', label: 'Kind' }, { k: 'gstin', label: 'GSTIN' }, { k: 'address', label: 'Address' }] },
-  cfs_lines: { noun: 'shipping line', title: 'Shipping lines', hint: 'Picked on the job order', activeKey: 'active', search: ['name'], fields: [{ k: 'name', label: 'Shipping line', wide: true }, { k: 'active', label: 'In use', kind: 'bool' }], cols: [{ k: 'name', label: 'Shipping line' }] },
+  cfs_lines: { noun: 'shipping line', title: 'Shipping lines', hint: 'Picked on the job order', activeKey: 'active', search: ['name'], fields: [{ k: 'name', label: 'Shipping line', wide: true, upper: true }, { k: 'active', label: 'In use', kind: 'bool' }], cols: [{ k: 'name', label: 'Shipping line' }] },
   cfs_vessels: { noun: 'vessel', title: 'Vessel names', hint: 'Names only; dates are on Vessels and voyages', activeKey: 'active', search: ['name'], fields: [{ k: 'name', label: 'Vessel', wide: true }, { k: 'active', label: 'In use', kind: 'bool' }], cols: [{ k: 'name', label: 'Vessel' }] },
 }
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/\b(pvt|private|ltd|limited|llp|co|company|the)\b/g, '').replace(/[^a-z0-9]/g, '')

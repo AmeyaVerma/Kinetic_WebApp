@@ -3,6 +3,7 @@ import { supabase } from './supabaseClient'
 import { useAuthStore } from '../store/useAuthStore'
 import { ffRulesOn, companyKindOf } from './company'
 import { dedupeByName, isoCodeOf, kineticBoxTypes } from '../components/nvocc/nvoccRules'
+import { capsName, PARTY_NAME_TABLES } from './partyName'
 
 /** True while Kinetic Line is the open company (the non-hook form of useCompanyKind() === 'kinetic'). */
 export function kineticOpen(): boolean {
@@ -232,6 +233,8 @@ export async function addToMaster(key: MasterKey, values: Record<string, string>
     if (!code) return { status: 'error', message: 'Use an ISO code such as 20GP, 40HC or 40RF.' }
     row.name = code
   }
+  // Party names are kept in capitals (4080); the database does the same, this keeps the reply in step.
+  for (const c of PARTY_NAME_TABLES[cfg.table] ?? []) if (typeof row[c] === 'string') row[c] = capsName(row[c] as string)
   if (key === 'agent') {
     row.review_status = 'Needs review'
     if (ffRulesOn()) row.status = 'Active'

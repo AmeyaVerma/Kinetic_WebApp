@@ -8,6 +8,7 @@ import { toast } from '../ui/Toast'
 import { gstinOffline } from '../../lib/gstinAutofill'
 import { useCfsTenant, useRows } from '../../lib/cfs/core'
 import { ErrorLine, Input, Lab, Select } from './ui'
+import { capsName } from '../../lib/partyName'
 
 /**
  * Fedrex pickers, RKS style (20 Dec, Siddharth: "why is the menu like this, fix it" and "make sure the drop down menu is the same format as rks,
@@ -207,7 +208,7 @@ export function AddPartyModal({ kind, label, initial = '', onClose, onDone }: { 
   const [err, setErr] = useState<string | null>(null)
   const save = async () => {
     if (!f.name.trim()) { setErr('Type the name.'); return }
-    const { data, error } = await supabase.from('cfs_parties').insert({ tenant_id: tenant, kind, name: f.name.trim(), address: f.address.trim() || null, gstin: f.gstin.trim() || null }).select('id, name').single()
+    const { data, error } = await supabase.from('cfs_parties').insert({ tenant_id: tenant, kind, name: capsName(f.name), address: f.address.trim() || null, gstin: f.gstin.trim() || null }).select('id, name').single()
     if (error) { setErr(error.message.includes('duplicate') ? 'That name is already in the list.' : error.message); return }
     toast(`${label} added`); onDone(data.id as string, data.name as string)
   }

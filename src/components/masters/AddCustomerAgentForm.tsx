@@ -12,6 +12,7 @@ import { gstinNote, mailNote, panNote, phoneNote } from '../../lib/typedChecks'
 import { Hint } from '../ui/Hint'
 import { autoPartyType, nameHasAddress, partyTypeReason } from '../../lib/partyType'
 import { supabase } from '../../lib/supabaseClient'
+import { capsName } from '../../lib/partyName'
 
 /**
  * "Add new" for the RKS Customers and Agents pages. An Admin's add is saved at once; a staff add (needs the Admin's tick) is saved but waits in
@@ -62,8 +63,8 @@ export function AddCustomerAgentForm({ kind, onDone, onCancel }: { kind: 'custom
     }
     setBusy(true)
     const values = customer
-      ? { legal_name: f.name.trim(), party_type: autoPartyType(f.country, f.gstin), country: f.country, city: f.city, gstin: f.gstin, pan: f.pan, iec: f.iec, email: f.email, phone: f.phone }
-      : { name: f.name.trim(), code: f.code, country: f.country, city: f.city }
+      ? { legal_name: capsName(f.name), party_type: autoPartyType(f.country, f.gstin), country: f.country, city: f.city, gstin: f.gstin, pan: f.pan, iec: f.iec, email: f.email, phone: f.phone }
+      : { name: capsName(f.name), code: f.code, country: f.country, city: f.city }
     const { data, error } = await supabase.rpc('rks_add_customer_or_agent', { p_kind: kind, p_values: values })
     if (error) { setBusy(false); setErr(error.message); return }
     const newId = (data as { id?: string } | null)?.id
@@ -81,8 +82,8 @@ export function AddCustomerAgentForm({ kind, onDone, onCancel }: { kind: 'custom
     const pending = !!(data as { pending?: boolean } | null)?.pending
     const nice = customer ? 'customer' : 'agent'
     onDone(pending
-      ? `${f.name.trim()} was sent to Approvals. Until an Admin approves it, only you can see this ${nice}.`
-      : `${f.name.trim()} was added.${extra}`)
+      ? `${capsName(f.name)} was sent to Approvals. Until an Admin approves it, only you can see this ${nice}.`
+      : `${capsName(f.name)} was added.${extra}`)
   }
 
   return (

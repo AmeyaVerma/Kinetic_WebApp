@@ -34,6 +34,7 @@ import { useUrlParam } from '../../lib/useUrlState'
 import { useBackState } from '../../lib/backState'
 import { DeleteButton } from '../ui/DeleteButton'
 import { removeRow } from '../../lib/removeRow'
+import { capsName } from '../../lib/partyName'
 
 // Kinetic only (Siddharth 18 Dec, Q7): the NVOCC agency agreement is a tab on the agent's page; the separate page goes
 const AgentPortalLogins = lazy(() => import('./AgentPortalLogins').then((m) => ({ default: m.AgentPortalLogins })))
@@ -264,7 +265,7 @@ function GeneralTab({ agent, editing, setEditing, isAdmin, onChanged, onDeleted,
 
   const save = async () => {
     const patch = {
-      legal_name: d.legal_name?.trim() || null, code: d.code?.trim() || null, country: d.country?.trim() || null, city: d.city?.trim() || null,
+      legal_name: capsName(d.legal_name) || null, code: d.code?.trim() || null, country: d.country?.trim() || null, city: d.city?.trim() || null,
       address: d.address?.trim() || null, website: d.website?.trim() || null, network: d.network?.trim() || null, notes: d.notes?.trim() || null,
       status: one === 'Inactive' ? 'Inactive' : 'Active', party_id: d.party_id ?? null,
       // Part E: Default currency (RKS). The column comes with 1180; until then it is left out so the save still works.
