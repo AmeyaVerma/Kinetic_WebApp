@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, GitCompare, MessageSquare, PanelLeftOpen } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { useSettled } from './useSettled'
+import { lowScreen } from './useRoom'
 import { ApprovalNotes, ApprovalSteps } from '../invoicing/ApprovalSteps'
 import { fmtDayTime } from '../ui/format'
 import type { ApprovalBase } from '../../lib/invoiceApprovals'
@@ -137,7 +138,7 @@ export function CheckFold({ label, n, bad, good, open, onOpen, testId, children 
 
 /** On something that was sent before: what is different this time, old and new. */
 export function ChangesFold({ list, at }: { list: Change[]; at: string }) {
-  const [open, setOpen] = useState(() => window.innerWidth >= 1024) // closed on a phone, where the document needs the room; the count shows
+  const [open, setOpen] = useState(() => window.innerWidth >= 1024 && !lowScreen()) // closed on a phone, where the document needs the room; the count shows
   const n = list.length
   return (
     <section aria-label="What changed since it was last sent" data-testid="approval-changes" className="flex min-h-11 flex-col border-b border-border px-3 md:px-5">

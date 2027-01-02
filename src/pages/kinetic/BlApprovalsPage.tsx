@@ -23,7 +23,7 @@ export function BlApprovalsPage() {
   if (!access.loaded && !admin) return <PageLoading />
   if (!admin && !access.can('kb.documents.view')) return <p className="py-16 text-center text-[14px] text-text-2">You do not have access to BLs. Ask an Admin to tick Documents for you.</p>
   return (
-    <ApprovalBoard title="BL approvals" subtitle={admin ? 'One Admin approves a BL, and our signature goes on it by itself.' : 'The BLs you sent for approval, and what the Admin said.'} name="blapproval.tab" listLabel="BLs"
+    <ApprovalBoard flow title="BL approvals" subtitle={admin ? 'One Admin approves a BL, and our signature goes on it by itself.' : 'The BLs you sent for approval, and what the Admin said.'} name="blapproval.tab" listLabel="BLs"
       read={blApprovalList} split={splitBls} find={findBl} missing="This BL is not in your list any more."
       empty={{
         you: admin ? ['No BL waits for you', 'A BL shows here when it is sent for your approval.'] : ['Nothing came back to you', 'A BL you sent shows here when an Admin sends it back with a comment.'],

@@ -2,6 +2,12 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Approving invoices on a small laptop, with the buy
+Built in Kin/Rks Dev (`kr/182`). RKS and Kinetic: Invoice approvals, BL approvals and Capt. Khurana's Invoicing. Fedrex unchanged.
+- **182** The invoice has its full height and the page scrolls, instead of a small scrolling box; Reject and Approve stay at the bottom of the screen. On a low screen the title is one line and the check against the booking is one line that names what to check and opens on a click. The booking's buy and the freight margin (final sell less buy less incentive) stand over the invoice while it waits, for Admins only.
+**Live steps:** the website only.
+**Roll back:** revert the merge.
+
 ## (waiting for approval) Rates: Sell first
 Built in Kin/Rks Dev (`kr/180`). RKS, Kinetic freight and Kinetic NVOCC. Goes live after `kr/179`.
 - **180** The Rates card has three parts in the order they are put in: 1 Sell (Ocean freight, Incentive, Final sell) in its own block with "Put this in first" until the ocean freight is in, 2 Buy, then Profit. New booking's rates show the same order. No figure or formula changes.

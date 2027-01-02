@@ -7,7 +7,8 @@ import { Card } from '../ui/Card'
 import { Tabs } from '../ui/Tabs'
 import { Loading } from '../ui/Loading'
 import { EmptyState } from '../ui/EmptyState'
-import { useRoom } from './useRoom'
+import { useFlow, useRoom } from './useRoom'
+import './flow.css'
 import { useWideReview } from '../../pages/rks/useWideReview'
 import { useApprovalPlay, type RowPlay } from '../../pages/rks/useApprovalPlay'
 import type { ApprovalPlay } from '../../lib/doneMotion'
@@ -28,8 +29,8 @@ export type BoardTab = 'you' | 'waiting' | 'done'
 export type DoneFn = (line: string, play?: ApprovalPlay, sheet?: () => void, /** more can be decided on it: it stays open */ stay?: boolean) => void
 export interface ReviewProps<T> { r: T; full: boolean; wide: boolean; onWide?: (on: boolean) => void; onClose: () => void; onDone: DoneFn; /** says something more after the decision, in the place of the line that was said */ onSay: (line: string) => void }
 
-export function ApprovalBoard<T extends ApprovalBase>({ title, subtitle, name, listLabel, read, split, find, missing, empty, problem, above, row: drawRow, review }: {
-  title: string; subtitle: string; /** keeps the open list when coming back */ name: string; listLabel: string
+export function ApprovalBoard<T extends ApprovalBase>({ title, subtitle, name, listLabel, read, split, find, missing, empty, problem, above, row: drawRow, review, flow = false }: {
+  title: string; subtitle: string; /** the document at its full length on the page (flow.css) */ flow?: boolean; /** keeps the open list when coming back */ name: string; listLabel: string
   read: () => Promise<{ rows: T[]; error: string | null }>; split: (rows: T[]) => Record<BoardTab, T[]>; empty: Record<BoardTab, [string, string]>
   /** what an address names, when that is more than the id of a request */ find?: (rows: T[], id: string) => T | null; /** said when the address names something that is not in the lists */ missing?: string
   /** the words for a list that could not be read */ problem: (error: string) => string; above?: ReactNode
@@ -66,6 +67,7 @@ export function ApprovalBoard<T extends ApprovalBase>({ title, subtitle, name, l
 
   const { wide, onWide, panel } = useWideReview(beside?.id)
   const room = useRoom()
+  useFlow(panel, beside?.id, flow && !wide)
 
   // the open one is a step in the browser's history, so Back on a phone closes it and stays on the list
   const nav = useNavigate()
@@ -108,7 +110,7 @@ export function ApprovalBoard<T extends ApprovalBase>({ title, subtitle, name, l
                   </ul>
                 )}
               </Card>
-              {beside && <div ref={panel} className={`sticky top-4 hidden scroll-mt-2 lg:block ${wide ? 'h-[calc(100vh-1.5rem)] min-h-[380px]' : 'h-[var(--room,calc(100vh-16rem))]'}`}>{review({ r: beside, wide, onWide, full: false, onClose: close, onDone: (...a) => void done(beside, ...a), onSay: setSaid })}</div>}
+              {beside && <div ref={panel} className={`sticky top-4 hidden scroll-mt-2 lg:block ${wide ? 'h-[calc(100vh-1.5rem)] min-h-[380px]' : flow ? 'rv-flow' : 'h-[var(--room,calc(100vh-16rem))]'}`}>{review({ r: beside, wide, onWide, full: false, onClose: close, onDone: (...a) => void done(beside, ...a), onSay: setSaid })}</div>}
             </div>
           )}
       {/* drawn on the page itself, not inside a card, so nothing around it can cut it off on a phone */}

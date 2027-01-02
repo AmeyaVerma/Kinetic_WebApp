@@ -1,0 +1,19 @@
+/* kr/182 (siddharth, 2 Jan): on a laptop the document beside the list stands on the page at its full length, with one scrollbar, the page's own. Approve, Reject and the comment stay on the
+   lower edge of the screen. Until now it was a box as high as the space left under the title, with a scrollbar of its own. Side by side, and a phone, are as they were. --h: useFlow. */
+@media (min-width: 1024px) {
+  .rv-flow { height: auto; top: min(1rem, calc(100vh - var(--h, 0px) - .75rem)); }
+  .rv-flow > section { height: auto; min-height: 380px; overflow: clip; scroll-margin-top: .5rem; }
+  html:not(#x):not(#y) .rv-flow > section > footer { position: sticky; bottom: 0; background: var(--surface) !important; z-index: 5; box-shadow: 0 -6px 16px -10px rgb(0 0 0 / .25); }
+  .rv-flow [data-testid='pdf-pages'] { flex: none; overscroll-behavior: auto; }
+  .rv-flow [data-testid='pdf-pages'] canvas { box-shadow: none; }
+  .rv-flow > section > section > :is(ul, div) { max-height: none; overflow: visible; }
+}
+/* a low screen: the paper a little narrower, so more of it stands on the screen at once and it still reads well */
+@media (min-width: 1024px) and (max-height: 860px) {
+  .rv-flow [data-testid='pdf-pages'] { width: min(100%, 780px); margin-inline: auto; }
+  /* and the title takes one line of it */
+  html[data-tenant]:not(#x):has(.rv-flow) .rks-hero-slot { padding: 10px 22px; }
+  html[data-tenant]:not(#x):has(.rv-flow) .rks-hero-slot .page-header { margin-bottom: 0; align-items: center; }
+  html[data-tenant]:not(#x):has(.rv-flow) .rks-hero-slot .page-header h1 { font-size: 22px; line-height: 28px; }
+  html[data-tenant]:not(#x):has(.rv-flow) .rks-hero-slot .page-header h1 + *, html[data-tenant]:not(#x):has(.rv-flow) .rks-hero-slot .page-header p { display: none; }
+}
