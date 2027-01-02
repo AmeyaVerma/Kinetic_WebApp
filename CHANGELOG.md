@@ -2,6 +2,16 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) Rates page: what we did before, buy trend, missing rates, quote helper
+
+Built in Kin/Rks Dev (`kr/159`). RKS and Kinetic, freight forwarding and NVOCC. Changes 7, 15, 17 and 33 of the January 2027 document. Goes live after `kr/158`.
+
+- **159** New Rates page for Admins. Pick a POL, a POD and a customer to see every rate done before, per TEU, with booking, line, ETD and profit. A chart shows the buy over time from a POL, one line for each shipping line. All bookings without a sell or a buy stand in one table and are typed and saved there; a buy can be typed only while it is blank. The quote helper gives the last sell, the latest buy of each line and the sell at the target margin.
+
+**Live steps:** SQL 4084, then the website.
+
+**Roll back:** revert the merge commit of `kr/159`, then `4084_undo.sql`.
+
 ## (waiting for approval) Company summary, Profit page, and profit only from closed bookings
 
 Built in Kin/Rks Dev (`kr/158`). RKS and Kinetic, freight forwarding and NVOCC. Changes 4, 5, 6, 16 and 25 of the January 2027 document. Goes live after `kr/157`.

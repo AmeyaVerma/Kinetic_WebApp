@@ -289,7 +289,7 @@ function Funds({ r, save }: { r: Report; save: Save }) {
       {left > 0 && (
         <div className="border-t border-border bg-ers px-5 py-3" data-testid="funds-not-counted">
           <p className="text-[17px] font-bold leading-snug text-er">Freight not counted for {left} of {plural(f.rows.length, 'shipment')}</p>
-          <p className="mt-0.5 text-[13px] text-text">Needed and coming will both rise once it is entered: {notes.join('; ')}. <Link className={link} to="/freight?only=rates">Enter the rates</Link></p>
+          <p className="mt-0.5 text-[13px] text-text">Needed and coming will both rise once it is entered: {notes.join('; ')}. <Link className={link} to="/rates?view=missing">Enter the rates</Link></p>
         </div>
       )}
       {!left && notes.length > 0 && <p className="border-t border-border px-5 py-2.5 text-[12.5px] text-danger">Not counted yet, so needed and coming will both rise: {notes.join('; ')}.</p>}

@@ -69,7 +69,7 @@ function Summary({ only }: { only?: 'profit' }) {
     </>}
     <div className="cf-row cf-3" data-testid="profit-cards">{(['gross', 'net', 'pat'] as const).map((k) => { const c = cards?.[k]; return <FigCard key={k} loading={wait} label={{ gross: 'Gross profit', net: 'Net profit', pat: 'Profit after tax' }[k]} value={c ? c.value : undefined} tone={c?.n !== null && c?.n !== undefined ? profitTone(c.n) : ''} deltas={c && c.value !== null ? c.deltas : undefined} sub={c?.sub} to={go(k)} testId={`profit-${k}`} /> })}</div>
     {open && <Unrealised to={go('open')} usd={open.usd} n={open.rows.length} teu={open.teu} />}
-    {!!f?.noRates.length && <p className="text-[13px] text-text-muted">{plural(f.noRates.length, 'closed booking')} {f.noRates.length === 1 ? 'has' : 'have'} no rates yet, so {f.noRates.length === 1 ? 'its' : 'their'} profit is not counted. <Link className="oex-link" to={go('norates')}>Fill rates ›</Link></p>}
+    {!!f?.noRates.length && <p className="text-[13px] text-text-muted">{plural(f.noRates.length, 'closed booking')} {f.noRates.length === 1 ? 'has' : 'have'} no rates yet, so {f.noRates.length === 1 ? 'its' : 'their'} profit is not counted. <Link className="oex-link" to="/rates?view=missing">Fill rates ›</Link></p>}
   </section>
 }
 const word = (x?: Delta) => (!x || x.text === null ? '' : `${x.lead ? `${x.lead}: ` : ''}${x.up === null ? `same as ${x.word}` : `${x.up ? 'up' : 'down'} ${x.text} on ${x.word}`}`)

@@ -117,7 +117,7 @@ function ByTables({ f, period, link, what }: { f: Figures; period: string[]; lin
 
 const bookingCols: Col<FBooking>[] = [{ head: 'Booking', v: (b) => b.ref }, { head: 'Customer', v: (b) => b.customer, wrap: true }, { head: 'Route', v: routeOf }, { head: 'Line', v: (b) => b.line }, { head: 'TEUs', num: true, v: (b) => b.teu }]
 const inUsd = (b: FBooking, v: number) => (b.fx ? two(v / b.fx) : null)
-const closedCol: Col<FBooking> = { head: 'Closed', v: (b) => b.closed, show: (b) => (b.closed ? dayWord(b.closed) : '—') }
+const closedCol: Col<FBooking> = { head: 'Closed', v: (b) => b.closed, file: (b) => (b.closed ? dayWord(b.closed) : ''), show: (b) => (b.closed ? dayWord(b.closed) : '—') }
 function Counted({ rows, period, what }: { rows: FBooking[]; period: string[]; what: 'freight' | 'local' | 'ancillary' }) {
   const more: Col<FBooking>[] = what === 'freight' ? [{ head: 'Ocean freight', num: true, v: (b) => inUsd(b, b.p!.sell), fmt: usN }, { head: 'Buy', num: true, v: (b) => inUsd(b, b.p!.buy), fmt: usN }, { head: 'Profit per TEU', num: true, sum: false, tone: profitTone, v: (b) => two(perTeu(freightUsd(b), b.teu)), fmt: usN }, { head: 'Profit USD', num: true, strong: true, v: (b) => two(freightUsd(b)), fmt: usN }]
     : what === 'local' ? [{ head: 'Local sales', num: true, v: (b) => b.p!.ls, fmt: rs }, { head: 'Local purchases', num: true, v: (b) => b.p!.lc, fmt: rs }, { head: 'Per TEU', num: true, sum: false, tone: profitTone, v: (b) => (b.p!.local === null ? null : two(perTeu(b.p!.local, b.teu))), fmt: rs }, { head: 'Local profit', num: true, strong: true, v: (b) => b.p!.local, fmt: rs }, { head: 'Still to come', v: (b) => b.lmiss.join(', '), wrap: true }]
