@@ -55,6 +55,7 @@ import { KlBookingTopWired, KlEditButtons, KlLeftCard } from '../components/kine
 import { KlPapersCard } from '../components/kinetic/KlPapersCard'
 import { useOpenHbl } from '../components/kinetic/useOpenHbl'
 import { useNvoccBack } from '../components/kinetic/useNvoccBack'
+import { TimelineCard } from '../components/timeline/TimelineCard'
 import { KlNvRatesCard } from '../components/kinetic/KlNvRatesCard'
 import { useKlGlance, useKlMay } from '../components/kinetic/useKlGlance'
 import { isKlForm, type KlGlance, type KlMake, type KlMay } from '../lib/klGlance'
@@ -636,6 +637,7 @@ function KlNvoccTabs({ booking, tab: raw, setTab, allocated, setBoxCount, entrie
             <NvCertOnOverview booking={booking} />
             <Card className="p-5"><BookingOverviewTab booking={booking} noMilestone={!!top} /></Card>
             <KlAgentsDepotCard booking={booking} onEdit={tabs.some((t) => t.key === 'shipment') ? () => setTab('shipment') : undefined} />
+            {booking.dbId && <TimelineCard booking={booking.dbId} />}
           </div>
         )}
         {tab === 'shipment' && (

@@ -2,6 +2,12 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) The timeline of a booking
+Built in Kin/Rks Dev (`kr/167`). January change 9, RKS and Kinetic, freight and NVOCC. Goes live after `kr/166`.
+- **167** Admins see a timeline on the booking: when the enquiry came, the customer confirmed, the booking went to the agent, the line gave it, every change of line, agent or line booking number and every delay with its reason, sailed, arrived, cancelled and why, closed. The ERP records changes and delays by itself as they are saved and never holds one up. Staff fill it from a new card on the Lifecycle, "Dates and changes": the date the customer confirmed, the reason of a change, an entry of their own. Changes already in the history are taken over, without a reason.
+**Live steps:** SQL 4090, then the website.
+**Roll back:** revert the merge, then `4090_undo.sql` (what was typed is kept in `_data_before_4090_undo_timeline`).
+
 ## (waiting for approval) The MD's booking page, and any two invoices compared
 Built in Kin/Rks Dev (`kr/166`). January change 8, RKS and Kinetic, freight and NVOCC. Goes live after `kr/165`.
 - **166** A booking in the MD view opens with the shipment first (line, shipper, consignee, containers, ports, vessel, agent, line booking no., BLs, dates), then the rates card (now on Kinetic NVOCC too; the buy stays locked), the local charges profit, and the sales and purchase invoices side by side. Any two are ticked and compared charge by charge, per container, with PDF and Excel. The cross-check of all invoices, Release DO, the containers and "Open full booking" stay. A quick booking says what is still to fill in.

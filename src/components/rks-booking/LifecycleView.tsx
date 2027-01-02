@@ -1,3 +1,4 @@
+import { ChangesCard } from '../timeline/ChangesCard'
 import { bounceStep } from '../../lib/touches'
 import { Link } from 'react-router-dom'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -373,6 +374,7 @@ export function LifecycleView({ shipment: f, openPhase = null, onPhaseOpened, op
         {noEta && <p className="bk-note bk-note-warn mt-3" data-testid="ask-eta">This booking has sailed but has no ETA at POD, so nothing can warn you before it arrives. <Link to={{ search: '?tab=shipment' }} className="bk-link font-semibold">Enter the ETA</Link></p>}
         {msg && <p className={`bk-note mt-3 ${msg.bad ? 'bk-note-danger' : 'bk-note-ok'}`} role="status">{msg.text}</p>}
       </BkCard>
+      {f.dbId && <ChangesCard ff={f.dbId} mayType={canTick} again={version} />}
 
       {sections.map((sec) => {
         const g = sec.key

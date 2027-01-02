@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { daysBetween, STAGE_WORD, type Ship } from '../../lib/companyReport'
 import { glanceOf, mixOfShip } from '../../lib/mdHome'
+import { TimelineCard } from '../timeline/TimelineCard'
 import { AgentRatesSection } from '../ff/AgentRatesSection'
 import { InHero } from '../ui/heroSlot'
 import { Card, OpsPage } from '../ops/ui'
@@ -87,6 +88,7 @@ export function BookingGlance() {
         <InvoicesBoth got={both} customer={s.customer} head={s.invoiced ? <>Outstanding <b className={`tabular-nums ${s.owed ? 'text-danger' : 'text-text'}`}>{inr(s.owed)}</b></> : undefined} state={state} ticked={ticked} onTick={tick} onCompare={() => nav(`/freight/${id}?compare=${ticked.join(',')}`)} onOpen={setDoc} />
         <InvoiceMatch got={invoices} />
         <Card title="Containers"><Containers id={s.id} n={s.n} /></Card>
+        <TimelineCard ff={s.id} again={again} />
       </div>
       <ReleaseDo open={release} onClose={closeRelease} ship={s} onDone={readAgain} />
       <DocPdf doc={doc} onClose={() => setDoc(null)} />
