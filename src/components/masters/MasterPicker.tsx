@@ -96,7 +96,7 @@ export function MasterPicker({
 
   // "Add to master" is offered only when nothing close is already there (an exact, starts-with or word-starts-with match), so a
   // typo-free entry that exists is picked rather than added a second time.
-  const hasClose = rows.some((r) => matchRank(r.name, typed) <= 2 || cfg.searchCols.some((c) => matchRank(String(r.raw[c] ?? ''), typed) <= 1))
+  const hasClose = rows.some((r) => matchRank(r.name, typed) <= 2 || [...cfg.searchCols.map((c) => String(r.raw[c] ?? '')), ...String(r.raw.other_names ?? '').split(' | ')].some((t) => matchRank(t, typed) <= 1))
 
   const startAdd = () => {
     addingRef.current = true

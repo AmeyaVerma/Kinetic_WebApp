@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../../lib/supabaseClient'
+import { portsOfBooking } from '../../../lib/ports'
 import { useDataStore } from '../../../store/useDataStore'
 import { readBlEdits, asDraft } from '../../../lib/pdf/klBlEdits'
 import { blPdfBlob } from '../../../lib/pdf/blPdf'
@@ -33,10 +34,10 @@ export function useBlReview(r: BlRequest, admin: boolean) {
   const [data, setData] = useState<BlReviewData | null>(null), [failed, setFailed] = useState(false), [again, setAgain] = useState(0)
   const seen = r.seen, st = r.bl_status, waiting = r.status === 'Waiting', approved = r.status === 'Approved'
   const load = useCallback(async (): Promise<BlReviewData> => {
-    const [l, c, p, booking, before] = await Promise.all([
+    const [l, c, booking, before] = await Promise.all([
       supabase.from('bls').select('*').eq('id', r.bl_id).maybeSingle(), supabase.rpc('kl_bl_checks', { p_booking: r.booking_id }),
-      supabase.from('sea_ports').select('id, name, code'), allBookings(r.booking_id), waiting && r.resent ? blRoundBefore(r.id) : Promise.resolve(null)])
-    const row = l.data as KlBlRow | null, chk = (c.data ?? null) as BlChecks | null, ports = (p.data ?? []) as { id: string; name: string; code: string }[]
+      allBookings(r.booking_id), waiting && r.resent ? blRoundBefore(r.id) : Promise.resolve(null)])
+    const row = l.data as KlBlRow | null, chk = (c.data ?? null) as BlChecks | null
     if (!row || !booking) throw new Error('read')
     if (row.status !== 'Draft') {
       // what went out is the kept copy, never drawn again from today's booking
@@ -45,7 +46,9 @@ export function useBlReview(r: BlRequest, admin: boolean) {
       if (!snap) throw new Error('read')
       return { row, bookingRef: booking.id, snap, blob: await blPdfBlob(snap), checks: [], changes: null, n: null, freightTerms: booking.freightTerms ?? null }
     }
-    const source = await readSource(booking), base = buildKlBl(row, source, ports, { issuedAt: row.issued_at }), n = blNow(base, readBlEdits(row.current_fields))
+    const [source, known] = await Promise.all([readSource(booking), portsOfBooking(booking)]), ports = known.data
+    if (known.error) throw new Error('read')
+    const base = buildKlBl(row, source, ports, { issuedAt: row.issued_at }), n = blNow(base, readBlEdits(row.current_fields))
     const weDeliver = (portLocode(booking.pod, ports) ?? '').startsWith('IN') || !!ownPortAt(source.ownPorts, booking.pod, booking.bookingDate?.slice(0, 10) || todayIst())
     const [{ data: all }, moved] = await Promise.all([supabase.from('bls').select('*').eq('booking_id', r.booking_id), readKlBoxes(r.booking_id).catch(() => ({ rows: null }))])
     const others = otherHouses((all ?? []) as KlBlRow[], row, (b) => buildKlBl(b, source, ports))

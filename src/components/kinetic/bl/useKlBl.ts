@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../../../lib/supabaseClient'
+import { portsOfBooking } from '../../../lib/ports'
 import { COMPANY_PUBLIC_COLS } from '../../../lib/identity'
 import type { Booking } from '../../../lib/types'
 import { buildBlSnapshot, type CompanySettingsLite } from '../../../lib/pdf/buildBlSnapshot'
@@ -43,9 +44,10 @@ export interface BlChecks {
  */
 export async function addKlBl(booking: Booking, role: 'House' | 'Master', by: string | null, o: { number?: string | null; seen?: number } = {}): Promise<{ id: string } | { error: string }> {
   if (!booking.dbId) return { error: 'This booking is not saved yet.' }
-  const { data: ports } = await supabase.from('sea_ports').select('id, name, code')
+  const { data: ports, error: portErr } = await portsOfBooking(booking)
+  if (portErr) return { error: 'The ports of this booking could not be read just now. Nothing was made. Try again.' }
   // A port without a code stops here: no guess.
-  const lane = blLane(booking, (ports as PortRow[] | null) ?? [])
+  const lane = blLane(booking, ports)
   if ('problem' in lane) return { error: lane.problem }
   if (role === 'House' && o.seen !== undefined) {
     const { data: there, error: e } = await supabase.from('bls').select('bl_number').eq('booking_id', booking.dbId).eq('role', 'House').neq('status', 'Cancelled')
@@ -54,7 +56,7 @@ export async function addKlBl(booking: Booking, role: 'House' | 'Master', by: st
   }
   let no = role === 'House' ? o.number : null
   if (no) {
-    const wrong = blNumberLaneProblem(no, booking, (ports as PortRow[] | null) ?? [])
+    const wrong = blNumberLaneProblem(no, booking, ports)
     if (wrong) return { error: `${no} is for another port of loading or discharge than this booking. Correct the ports or the House BL number on the booking first.` }
   } else {
     const { data: next, error: noErr } = await supabase.rpc('next_kl_bl_number', { p_pol: lane.pol, p_pod: lane.pod })
@@ -147,11 +149,12 @@ export function useKlBl(booking: Booking) {
     if (c.data) setChecks(c.data as BlChecks)
   }, [dbId])
   useEffect(() => { void reload() }, [reload])
+  const portKey = JSON.stringify([booking.pol, booking.pod, booking.portOfReceipt, booking.finalPlaceOfDischarge, (booking.vesselLegs ?? []).map((l) => l.portId)])
   useEffect(() => {
     let live = true
-    void supabase.from('sea_ports').select('id, name, code').then(({ data }) => { if (live) setPorts((data as (PortRow & { id: string })[] | null) ?? []) })
+    void portsOfBooking(booking).then(({ data, error }) => { if (live) setPorts((was) => (error ? was ?? [] : data)) })
     return () => { live = false }
-  }, [])
+  }, [portKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the booking as this screen has it, and again whenever the server says that something the BL takes from it has changed
   const newest = useRef(booking), turn = useRef(0)

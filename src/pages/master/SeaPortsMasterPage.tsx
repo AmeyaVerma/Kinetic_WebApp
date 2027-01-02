@@ -7,6 +7,7 @@ import { Card } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { TextInput } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabaseClient'
+import { findPorts, type FoundPort } from '../../lib/ports'
 import type { SeaPortRecord } from '../../lib/types'
 import { Loading } from '../../components/ui/Loading'
 import { useFfKind } from '../../lib/company'
@@ -14,10 +15,9 @@ import { MasterExcelButton } from '../../components/masters/MasterExcelButton'
 import { BackLink } from '../../components/ui/BackLink'
 import { rowKeys } from '../../lib/tabArrows'
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function rowToSeaPort(row: any): SeaPortRecord {
-  return { id: row.id, name: row.name, code: row.code, country: row.country, createdAt: row.created_at }
-}
+const rowToSeaPort = (r: Pick<FoundPort, 'id' | 'name' | 'code' | 'country' | 'other_names' | 'created_at'>): SeaPortRecord => ({ id: r.id, name: r.name, code: r.code, country: r.country, otherNames: r.other_names, createdAt: r.created_at })
+/** How many ports the page shows at a time: the master holds every port of the UN list. */
+const STEP = 200
 
 /** Master Data → Ports/ICDs/Terminals → Sea Ports with Terminals. The only
     place a sea port or its terminals can be added/edited — booking flows
@@ -25,6 +25,9 @@ function rowToSeaPort(row: any): SeaPortRecord {
 export function SeaPortsMasterPage() {
   const navigate = useNavigate()
   const [ports, setPorts] = useState<SeaPortRecord[]>([])
+  const [ours, setOurs] = useState<SeaPortRecord[]>([])
+  const [total, setTotal] = useState(0)
+  const [limit, setLimit] = useState(STEP)
   const [loading, setLoading] = useState(true)
   const [query, setQuery] = useBackState('sea-ports-master-page.query', '')
   // G5: how many of our bookings use each port, and how many terminals it has
@@ -49,24 +52,36 @@ export function SeaPortsMasterPage() {
     })
   }, [])
 
-  useEffect(() => {
-    supabase
-      .from('sea_ports')
-      .select('*')
-      .order('name', { ascending: true })
-      .then(({ data }) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        if (data) setPorts((data as any[]).map(rowToSeaPort))
-        setLoading(false)
-      })
-  }, [])
-
   const q = query.trim().toLowerCase()
-  const searched = q
-    ? ports.filter((p) => p.name.toLowerCase().includes(q) || (p.code ?? '').toLowerCase().includes(q))
-    : ports
   const usedFilter = rksFinal && usedOnly && usedRead
-  const filtered = usedFilter ? searched.filter((p) => (used.get(p.id) ?? 0) > 0).sort((a, b) => (used.get(b.id) ?? 0) - (used.get(a.id) ?? 0)) : searched
+  // the ports in our bookings, read once by id; every port otherwise, found by the database as it is typed
+  useEffect(() => {
+    if (!usedFilter) return
+    let live = true
+    void supabase.from('sea_ports').select('id, name, code, country, other_names, created_at').in('id', [...used.keys()]).then(({ data }) => { if (live && data) setOurs((data as FoundPort[]).map(rowToSeaPort)) })
+    return () => { live = false }
+  }, [usedFilter, used])
+  useEffect(() => { setLimit(STEP) }, [q])
+  useEffect(() => {
+    let live = true
+    const t = setTimeout(() => { void findPorts(q, limit).then((r) => { if (!live) return; setLoading(false); if (!r.error) { setPorts(r.rows.map(rowToSeaPort)); setTotal(r.total) } }) }, q ? 200 : 0)
+    return () => { live = false; clearTimeout(t) }
+  }, [q, limit])
+
+  const filtered = usedFilter
+    ? ours.filter((p) => !q || [p.name, p.code, p.otherNames].some((v) => (v ?? '').toLowerCase().includes(q))).sort((a, b) => (used.get(b.id) ?? 0) - (used.get(a.id) ?? 0))
+    : ports
+  const count = usedFilter ? filtered.length : total
+  const everyPort = async () => {
+    if (usedFilter) return filtered
+    const all: SeaPortRecord[] = []
+    for (;;) {
+      const r = await findPorts(q, 1000, all.length)
+      if (r.error) throw new Error(r.error)
+      all.push(...r.rows.map(rowToSeaPort))
+      if (r.rows.length < 1000) return all
+    }
+  }
 
   return (
     <div className="space-y-5">
@@ -97,9 +112,9 @@ export function SeaPortsMasterPage() {
               <button key={l} type="button" aria-pressed={usedOnly === k} onClick={() => setUsedOnly(k)}
                 className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${usedOnly === k ? 'border-accent bg-accent-tint text-accent' : 'border-border text-text-2 hover:bg-surface-head'}`}>{l}</button>
             ))}
-            <p className="text-xs text-muted">{filtered.length} port{filtered.length === 1 ? '' : 's'}</p>
-            {rksFinal && <MasterExcelButton title="Sea ports" headers={['Name', 'Code', 'Country', 'Used in bookings', 'Terminals']}
-              rows={() => filtered.map((p) => [p.name, p.code ?? '', p.country ?? '', used.get(p.id) ?? 0, terms.get(p.id) ?? 0])} disabled={filtered.length === 0} />}
+            <p className="text-xs text-muted">{count.toLocaleString('en-IN')} port{count === 1 ? '' : 's'}</p>
+            {rksFinal && <MasterExcelButton title="Sea ports" headers={['Name', 'Code', 'Country', 'Also called', 'Used in bookings', 'Terminals']}
+              rows={async () => (await everyPort()).map((p) => [p.name, p.code ?? '', p.country ?? '', p.otherNames ?? '', used.get(p.id) ?? 0, terms.get(p.id) ?? 0])} disabled={filtered.length === 0} />}
           </div>
         </div>
         <div className="overflow-x-auto">
@@ -124,6 +139,7 @@ export function SeaPortsMasterPage() {
                     <span className="inline-flex items-center gap-1.5">
                       <Anchor size={12} className="shrink-0 text-muted" /> {p.name}
                     </span>
+                    {p.otherNames && <span className="block max-w-md truncate pl-[18px] font-normal text-muted" title={p.otherNames}>{p.otherNames.split(' | ').join(', ')}</span>}
                   </td>
                   <td className="px-3 py-3 font-mono text-xs text-body">{p.code || <span className="text-muted">—</span>}</td>
                   <td className="px-5 py-3 text-xs text-body">{p.country || <span className="rounded-full bg-wa/15 px-2 py-0.5 text-[11px] font-medium text-wa">No country: the DSR sector cannot be worked out</span>}</td>
@@ -133,9 +149,12 @@ export function SeaPortsMasterPage() {
               ))}
             </tbody>
           </table>
+          {!usedFilter && filtered.length < total && (
+            <div className="border-t border-line px-5 py-3 text-center"><Button size="sm" variant="secondary" onClick={() => setLimit((n) => Math.min(n + STEP, 1000))} disabled={limit >= 1000}>{limit >= 1000 ? 'Type a name or code to find the others' : `Show ${Math.min(STEP, total - filtered.length)} more`}</Button></div>
+          )}
           {filtered.length === 0 && (
             <div className="px-5 py-8 text-center text-sm text-muted">
-              {loading ? <Loading rows={2} /> : usedFilter ? 'No port matches among the ports in our bookings. Switch to All ports to search every port.' : 'No sea ports yet — add one to get started.'}
+              {loading ? <Loading rows={2} /> : usedFilter ? 'No port matches among the ports in our bookings. Switch to All ports to search every port.' : q ? `No port matches “${query.trim()}”.` : 'No sea ports yet — add one to get started.'}
             </div>
           )}
         </div>

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../../../lib/supabaseClient'
+import { portsOfBooking } from '../../../lib/ports'
 import { callSignDocument } from '../../../lib/signDocument'
 import { blFrontSheetCount } from '../../../lib/pdf/templates/BlFrontSheet'
 import { blPdfBlob } from '../../../lib/pdf/blPdf'
 import { ownPortAt } from '../../../lib/klOwnPorts'
 import { readBlEdits } from '../../../lib/pdf/klBlEdits'
-import type { PortRow } from '../../../lib/pdf/klBlNumber'
 import { todayIst } from '../../../pages/kinetic/klHomeData'
 import { useDataStore } from '../../../store/useDataStore'
 import { buildKlBl, readSource, type KlBlRow } from './useKlBl'
@@ -62,11 +62,11 @@ async function freshBl(blId: string) {
   await useDataStore.getState().fetchBookings()
   const booking = useDataStore.getState().bookings.find((b) => b.dbId === bookingId)
   if (!bookingId || !booking || booking === had) throw new Error('read') // every successful reading makes new rows
-  const [l, p, source] = await Promise.all([supabase.from('bls').select('*').eq('id', blId).maybeSingle(), supabase.from('sea_ports').select('id, name, code'), readSource(booking)])
-  if (!l.data || p.error || !p.data?.length) throw new Error('read')
+  const [l, p, source] = await Promise.all([supabase.from('bls').select('*').eq('id', blId).maybeSingle(), portsOfBooking(booking), readSource(booking)])
+  if (!l.data || p.error || !p.data.length) throw new Error('read')
   if (booking.podAgentId && !source.agent && !ownPortAt(source.ownPorts, booking.pod, booking.bookingDate?.slice(0, 10) || todayIst())) throw new Error('read')
   const row = l.data as KlBlRow
-  return { row, snap: buildKlBl(row, source, p.data as (PortRow & { id: string })[], { edits: readBlEdits(row.current_fields), issuedAt: row.issued_at }) }
+  return { row, snap: buildKlBl(row, source, p.data, { edits: readBlEdits(row.current_fields), issuedAt: row.issued_at }) }
 }
 
 /** on: our signature is on it. off: it does not go on this BL by itself (a Master BL, or switched off). not: why, in plain words; the approval stands. */

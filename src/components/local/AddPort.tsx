@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Modal } from '../ui/Modal'
 import { DialogFocus } from '../ui/DialogFocus'
-import { supabase } from '../../lib/supabaseClient'
+import { findPorts } from '../../lib/ports'
 import { Act, Say } from './bits'
 import { portName, setPort, type LcPort } from '../../lib/localCharges'
 
@@ -11,10 +11,7 @@ export function AddPort({ ports, onClose, onAdded }: { ports: LcPort[]; onClose:
   useEffect(() => {
     let live = true
     const t = setTimeout(() => {
-      const w = q.trim().replace(/[%_,()\\]/g, ' ').trim()
-      let r = supabase.from('sea_ports').select('id, name, code, country').is('pending_by', null).order('name').limit(30)
-      if (w) r = r.or(`name.ilike.%${w}%,code.ilike.%${w}%`)
-      void r.then(({ data }) => { if (live) setFound(((data as typeof found) ?? []).filter((p) => !ports.some((x) => x.id === p.id))) })
+      void findPorts(q, 30).then(({ rows }) => { if (live) setFound(rows.filter((p) => !p.pending && !ports.some((x) => x.id === p.id))) })
     }, 200)
     return () => { live = false; clearTimeout(t) }
   }, [q, ports])

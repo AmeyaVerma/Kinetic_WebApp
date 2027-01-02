@@ -16,11 +16,7 @@ export function RestrictedLanesTab() {
   // The sanctions check matches the Sea Ports master's own spelling of the country, so the list offers those spellings.
   const [portCountries, setPortCountries] = useState<string[]>([])
   useEffect(() => {
-    void supabase.from('sea_ports').select('country').not('country', 'is', null).limit(5000).then(({ data }) => {
-      const seen = new Set<string>()
-      for (const r of (data ?? []) as { country: string | null }[]) { const c = (r.country ?? '').trim(); if (c) seen.add(c) }
-      setPortCountries([...seen].sort((a, b) => a.localeCompare(b)))
-    })
+    void supabase.rpc('sea_port_countries').then(({ data }) => setPortCountries(((data as { country: string }[] | null) ?? []).map((r) => r.country).sort((a, b) => a.localeCompare(b))))
   }, [])
   const load = useCallback(async () => {
     const { data } = await supabase.from('restricted_lanes').select('id, country, note').order('country')

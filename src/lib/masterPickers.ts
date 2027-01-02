@@ -1,5 +1,6 @@
 import { oneVesselPerName } from './bookingChecks'
 import { supabase } from './supabaseClient'
+import { findPorts } from './ports'
 import { useAuthStore } from '../store/useAuthStore'
 import { ffRulesOn, companyKindOf } from './company'
 import { dedupeByName, isoCodeOf, kineticBoxTypes } from '../components/nvocc/nvoccRules'
@@ -133,6 +134,8 @@ async function oneLinePerVessel(rows: MasterRow[]): Promise<MasterRow[]> {
  */
 export async function searchMaster(key: MasterKey, query: string, limit = 12, opts?: { includeInactive?: boolean }): Promise<MasterRow[]> {
   const cfg = MASTERS[key]
+  // sea ports: the whole UN list, so the database ranks them (other spellings, and the big ports before the small ones)
+  if (key === 'sea_port') { const { rows } = await findPorts(query, limit); if (rows.length || query.trim().length < 3) return rows.map((r) => toRow(cfg, r as unknown as Record<string, unknown>)) }
   const q = query.trim().replace(/[,%()]/g, ' ').trim()
   // Kinetic (audit K-F14): container types are ISO codes only, from Kinetic's own rows, never RKS's list or the old names
   const kinetic = kineticOpen()
@@ -164,11 +167,12 @@ export async function searchMaster(key: MasterKey, query: string, limit = 12, op
     if (rows.length === 0 && q.length >= 3) {
       // nothing contains it: look at rows that start the same three letters and keep the nearest spellings
       let nearReq = supabase.from(cfg.table).select(cols).ilike(cfg.nameCol, `${q.slice(0, 3)}%`)
+      if (key === 'sea_port') nearReq = nearReq.order('minor').order('name')
       if (hideInactive) nearReq = nearReq.neq('status', 'Inactive')
       if (ownTenant) nearReq = nearReq.neq('active', false).eq('tenant_id', ownTenant)
       if (kinetic && key === 'empty_yard') nearReq = nearReq.neq('status', 'Inactive').is('merged_into', null)
       if (kinetic && key === 'surveyor') nearReq = nearReq.eq('active', true)
-      const { data: near } = await nearReq.limit(80)
+      const { data: near } = await nearReq.limit(key === 'sea_port' ? 600 : 80)
       rows = ((near as unknown as Record<string, unknown>[]) ?? [])
         .map((r) => toRow(cfg, r))
         .map((r) => ({ r, d: distance(r.name.toLowerCase(), q.toLowerCase()) }))
