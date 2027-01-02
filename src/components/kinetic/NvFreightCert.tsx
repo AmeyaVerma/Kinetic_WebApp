@@ -8,6 +8,8 @@ import { fmtDate } from '../../lib/dates'
 import { openInTab } from '../../lib/openFile'
 import { certFreightOf, type CertAnswer } from '../../lib/nvFreightCert'
 import type { Booking } from '../../lib/types'
+import { lockedCerts, type LockedCert } from '../../lib/certLocked'
+import { CertLocked } from '../ff/CertLocked'
 import { NvCertDialog } from '../ff/IssueDocumentDialog'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -17,15 +19,15 @@ interface Made { id: string; version: number; generated_at: string; storage_path
 /** SQL 4062: the freight certificate of an NVOCC import: generated, re-issued and opened here, in the window RKS has. The freight is the Sell; without it Generate waits and says so. */
 export function NvFreightCert({ booking, canMake, why, slim, onMade }: { booking: Booking; canMake: boolean; why?: string; /** a row of the Lifecycle tab */ slim?: boolean; onMade?: () => void }) {
   const on = useFeature('nv_freight_certificate') && booking.direction === 'Import' && !!booking.dbId, id = booking.dbId
-  const [a, setA] = useState<CertAnswer | null>(null), [made, setMade] = useState<Made[]>([]), [open, setOpen] = useState(false), [all, setAll] = useState(false), [err, setErr] = useState('')
+  const [a, setA] = useState<CertAnswer | null>(null), [made, setMade] = useState<Made[]>([]), [open, setOpen] = useState(false), [all, setAll] = useState(false), [err, setErr] = useState(''), [locked, setLocked] = useState<Map<string, LockedCert>>(new Map())
   const read = useCallback(async () => {
     if (!on || !id) return
-    const [f, { data }] = await Promise.all([certFreightOf(id), supabase.from('document_versions').select('id, version, generated_at, storage_path, no:snapshot->>number').eq('booking_id', id).eq('doc_type', 'freight_cert').order('version', { ascending: false })])
-    setA(f); setMade((data as Made[] | null) ?? [])
+    const [f, { data }, held] = await Promise.all([certFreightOf(id), supabase.from('document_versions').select('id, version, generated_at, storage_path, no:snapshot->>number').eq('booking_id', id).eq('doc_type', 'freight_cert').order('version', { ascending: false }), lockedCerts({ bookingId: id })])
+    setLocked(held); setA(f); setMade((data as Made[] | null) ?? [])
   }, [on, id])
   useEffect(() => { void read() }, [read, booking])
   if (!on) return null
-  const last = made[0], stop = why ?? a?.problem
+  const last = made[0], shut = last && locked.get(last.storage_path ?? ''), stop = why ?? a?.problem
   const view = async (m: Made) => {
     setErr('')
     let bad = ''
@@ -40,11 +42,12 @@ export function NvFreightCert({ booking, canMake, why, slim, onMade }: { booking
         {last && a?.problem && <p className="text-[12px] text-danger">{a.problem}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {last && <Button size="sm" variant="ghost" className="max-md:min-h-[40px]" onClick={() => void view(last)}>View</Button>}
+        {last && !shut && <Button size="sm" variant="ghost" className="max-md:min-h-[40px]" onClick={() => void view(last)}>View</Button>}
         {made.length > 1 && <Button size="sm" variant="ghost" className="max-md:min-h-[40px]" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Hide older' : `Older (${made.length - 1})`}</Button>}
         <Button size="sm" variant="secondary" className="disabled:opacity-50 max-md:min-h-[40px]" disabled={!canMake || !a || !!a.problem} why={stop} onClick={() => setOpen(true)}>{last ? 'Re-issue' : 'Generate'}</Button>
       </div>
-      {all && <ul className="w-full space-y-1 text-[12px] text-text-muted">{made.slice(1).map((m) => <li key={m.id}><button type="button" className="font-medium text-link hover:underline" onClick={() => void view(m)}>{m.version === 1 ? 'Original' : `Revision ${m.version - 1}`}, {fmtDate(m.generated_at)}</button> (superseded)</li>)}</ul>}
+      {shut && <CertLocked path={last.storage_path!} cert={shut} onSigned={async () => { await read(); onMade?.() }} />}
+      {all && <ul className="w-full space-y-1 text-[12px] text-text-muted">{made.slice(1).map((m) => <li key={m.id}>{locked.has(m.storage_path ?? '') ? <span>{m.version === 1 ? 'Original' : `Revision ${m.version - 1}`}, {fmtDate(m.generated_at)}, never signed</span> : <button type="button" className="font-medium text-link hover:underline" onClick={() => void view(m)}>{m.version === 1 ? 'Original' : `Revision ${m.version - 1}`}, {fmtDate(m.generated_at)}</button>} (superseded)</li>)}</ul>}
       {err && <p role="alert" className="w-full text-[12px] text-danger">{err}</p>}
     </>
   )

@@ -2,6 +2,12 @@
 
 What went live, newest first. Kept by the Release & QA session.
 
+## (waiting for approval) A freight certificate is never given out unsigned
+Built in Kin/Rks Dev (`kr/177`). January changes 43 and 44, RKS and Kinetic, freight and NVOCC. Goes live after `kr/176`.
+- **177** When our sign and stamp do not go on, the certificate keeps its number but cannot be opened, downloaded or shown in the customer's portal until they are on. "Sign again" stands beside it. Certificates issued before this goes live stay as they are. The layout is unchanged.
+**Live steps:** SQL 4097, then the website.
+**Roll back:** revert the merge, then `4097_undo.sql`.
+
 ## (waiting for approval) Every report as PDF and Excel
 Built in Kin/Rks Dev (`kr/176`). January change 21, every page with the two buttons. Goes live after `kr/175`.
 - **176** The Excel and PDF of every report and summary now say what they show: the period, the tab, and the filters and search in use stand under the title.

@@ -1,4 +1,6 @@
 import { useFull } from '../ui/useTouches'
+import { lockedCerts, type LockedCert } from '../../lib/certLocked'
+import { CertLocked } from './CertLocked'
 import { CertChargeLine } from '../invoicing/CertChargeLine'
 import { droppedOn } from '../../lib/docDrop'
 import { useFeature } from '../../lib/features'
@@ -75,6 +77,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
   const canPortal = access.can('rb.documents.share_portal.use')
   const isAdmin = access.can('rb.documents.remove.use')
   const [files, setFiles] = useState<DocFile[]>([])
+  const [shutCerts, setShutCerts] = useState<Map<string, LockedCert>>(new Map()) // SQL 4097
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   // a document with several files is open by itself, so every file shows; the arrow folds it
   const [open, setOpen] = useState<Record<string, boolean>>({})
@@ -157,6 +160,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
     const before = knownFiles.current
     knownFiles.current = new Set(got.map((x) => x.id))
     setFreshFiles(before && motionOn() ? new Set(got.filter((x) => !before.has(x.id)).map((x) => x.id)) : new Set())
+    setShutCerts(got.some((x) => x.slot === 'FREIGHT_CERT' && x.kind === 'issued') ? await lockedCerts({ ffId: shipment.dbId }) : new Map())
     setFiles(got); setLoaded(true)
     setHeld(got.some((x) => x.visible_to_portal && (x.slot === 'CUST_FREIGHT_INV' || x.slot === 'CUST_LOCAL_INV')) ? await papersHeld(shipment.dbId) : {})
     setDrafts(await listDraftKinds(shipment.dbId))
@@ -423,8 +427,8 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                 {draftAt && <span className="rounded-badge bg-was px-2 py-0.5 text-[11px] font-semibold text-wa" title={`Saved ${fmtDateTime(draftAt)}`}>Draft saved</span>}
                 {slot.internal && <span className="rounded-badge bg-surface-2 px-2 py-0.5 text-[10px] text-muted">Internal</span>}
                 <div className="ml-auto flex flex-wrap items-center gap-2">
-                  {latest && !many && <Button size="sm" variant="ghost" onClick={() => void view(latest)}><Eye size={13} /> View</Button>}
-                  {latest && !many && <Button size="sm" variant="ghost" onClick={() => void view(latest, true)}><Download size={13} /> Download</Button>}
+                  {latest && !many && !shutCerts.has(latest.storage_path) && <Button size="sm" variant="ghost" onClick={() => void view(latest)}><Eye size={13} /> View</Button>}
+                  {latest && !many && !shutCerts.has(latest.storage_path) && <Button size="sm" variant="ghost" onClick={() => void view(latest, true)}><Download size={13} /> Download</Button>}
                   {canUpload && !isOld && (
                     <>
                       <input ref={(el) => { inputs.current[slot.key] = el }} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={(e) => { void upload(slot, Array.from(e.target.files ?? [])); e.target.value = '' }} />
@@ -437,6 +441,7 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                 </div>
               </div>
               {slot.generate && slot.generate !== 'HBL_DRAFT' && mayMake(slot.generate as DocKind) && !isOld && !issued && !draftAt && generateHint(slot.generate) && <p className="mt-1 pl-8 text-[11px] text-muted">{generateHint(slot.generate)}</p>}
+              {issued && shutCerts.has(issued.storage_path) && <CertLocked className="mt-2 pl-8 max-sm:pl-0" path={issued.storage_path} cert={shutCerts.get(issued.storage_path)!} onSigned={changed} />}
               {slot.key === 'FREIGHT_CERT' && <p className="mt-1 pl-8 empty:hidden"><CertChargeLine ffId={shipment.dbId} again={files} /></p>}
               {(slot.key === 'HBL' || slot.key === 'MBL') && latest && BlRowChecks({ slot: slot.key })}
               {/* F106: a draft standing as the final BL, by what the file prints or by its name; one press puts it under the draft row */}
@@ -469,10 +474,12 @@ export function RksDocumentsTab({ shipment, onChanged }: { shipment: FfShipment;
                       {v.visible_to_portal && (held[slot.key]
                         ? <span className="inline-flex items-center gap-0.5 text-[11px] text-wa"><Globe2 size={10} className="shrink-0" /> Sent, but the customer does not see it now. {held[slot.key]}</span>
                         : <span className="inline-flex items-center gap-0.5 text-[10px] text-link"><Globe2 size={10} /> Sent to customer</span>)}
-                      <Button size="sm" variant="ghost" onClick={() => void view(v)}>View</Button>
-                      <Button size="sm" variant="ghost" onClick={() => void view(v, true)}>Download</Button>
+                      {shutCerts.has(v.storage_path) ? <span className="text-[11px] font-medium text-er">Not signed</span> : <>
+                        <Button size="sm" variant="ghost" onClick={() => void view(v)}>View</Button>
+                        <Button size="sm" variant="ghost" onClick={() => void view(v, true)}>Download</Button>
+                      </>}
                       {v.status !== 'Superseded' && compareSource(slot.key) && <Button size="sm" variant="ghost" onClick={() => setCmp(cmp === v.id ? null : v.id)}>Compare with {compareSource(slot.key)!.label}</Button>}
-                      {canPortal && v.status !== 'Superseded' && (v.visible_to_portal || portalSlotOk(slot.key)) && <Button size="sm" variant="ghost" onClick={() => void portal(v)} title="The customer sees this file in their portal">{v.visible_to_portal ? 'Take back from customer' : 'Send to customer'}</Button>}
+                      {canPortal && v.status !== 'Superseded' && !shutCerts.has(v.storage_path) && (v.visible_to_portal || portalSlotOk(slot.key)) && <Button size="sm" variant="ghost" onClick={() => void portal(v)} title="The customer sees this file in their portal">{v.visible_to_portal ? 'Take back from customer' : 'Send to customer'}</Button>}
                       {canMove(v) && moving?.id !== v.id && <Button size="sm" variant="ghost" onClick={() => setMoving({ id: v.id, to: '' })} title="It belongs under another document">Move</Button>}
                       {moving?.id === v.id && (
                         <span className="flex w-full flex-wrap items-center gap-2">
