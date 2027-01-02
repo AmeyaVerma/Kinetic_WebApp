@@ -19,7 +19,9 @@ export const custKey = (r: RateRow) => r.cid || tight(r.customer) || '-'
 /** "20'", "40' HC": sizes as the owner writes them. */
 export const sizeShown = (box: string) => { const m = /^(20|40|45)\s*'?\s*(.*)$/.exec(box.trim()); return m ? `${m[1]}'${m[2] && !/^(GP|DV|DC|ST)$/i.test(m[2]) ? ` ${m[2]}` : ''}` : box }
 export const boxesOf = (r: RateRow) => `${r.n}x${sizeShown(r.box)}`
-export const laneOf = (r: RateRow) => { const p = portWord(r.pod), f = portWord(r.fpod); return `${portWord(r.pol) || 'POL not set'} → ${p || f || 'POD not set'}${p && f && tight(p) !== tight(f) ? `, ${f}` : ''}` }
+/** In a lane "Jawaharlal Nehru (Nhava Sheva)" and "Nhava Sheva" are one place, said once. */
+const place = (s: string) => (/jawaharlal|nhava/i.test(s) ? 'Nhava Sheva' : portWord(s))
+export const laneOf = (r: RateRow) => { const p = place(r.pod), f = place(r.fpod); return `${place(r.pol) || 'POL not set'} → ${p || f || 'POD not set'}${p && f && tight(p) !== tight(f) ? `, ${f}` : ''}` }
 
 /** One rate per TEU in USD. A rupee rate is turned at today's rate; null = not typed, or the type or the rate of the day is not known. */
 export function perTeuUsd(v: number | null, cur: string, r: RateRow, usd: number | null): number | null {

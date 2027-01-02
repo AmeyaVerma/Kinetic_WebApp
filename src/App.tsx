@@ -57,6 +57,7 @@ const KlMnrBookingPage = lazy(() => import('./pages/mnr/KlMnrBookingPage').then(
 const MnrBookingPage = lazy(() => import('./pages/mnr/MnrBookingPage').then((m) => ({ default: m.MnrBookingPage })))
 const ContainerPositionReportPage = lazy(() => import('./pages/mnr/ContainerPositionReportPage').then((m) => ({ default: m.ContainerPositionReportPage })))
 const QuickBookingPage = lazy(() => import('./pages/rks/QuickBookingPage').then((m) => ({ default: m.QuickBookingPage })))
+const AgentsRoot = lazy(() => import('./pages/rks/AgentFiguresPage').then((m) => ({ default: m.AgentsRoot })))
 const CustomersRoot = lazy(() => import('./pages/rks/CustomerFiguresPage').then((m) => ({ default: m.CustomersRoot })))
 const RatesPage = lazy(() => import('./pages/rks/RatesPage').then((m) => ({ default: m.RatesPage })))
 const ProfitPage = lazy(() => import('./pages/rks/ProfitPage').then((m) => ({ default: m.ProfitPage })))
@@ -123,7 +124,6 @@ import { keptPath, movePath } from './lib/companyAddress'
 import { startHandoff, withHandoffParam } from './lib/companyHandoff'
 import { companyAddressUrl } from './lib/companyAddress'
 import type { CompanyKind } from './lib/companyKind'
-const RksAgentsPage = lazy(() => import('./pages/RksAgentsPage').then((m) => ({ default: m.RksAgentsPage })))
 const RksAgentPage = lazy(() => import('./pages/RksAgentPage').then((m) => ({ default: m.RksAgentPage })))
 const SoaHub = lazy(() => import('./components/finance/soa/SoaHub').then((m) => ({ default: m.SoaHub })))
 const PartyStatement = lazy(() => import('./components/finance/soa/PartyStatement').then((m) => ({ default: m.PartyStatement })))
@@ -410,7 +410,7 @@ export default function App() {
           {/* audit F187: where each delivery order stands and whose turn it is (RKS; Kinetic freight by the switch delivery_orders, read on the page) */}
           <Route path="/delivery-orders" element={kind === 'rks' || kind === 'kinetic' ? <Guard module="freight"><DeliveryOrdersPage /></Guard> : <Navigate to="/home" replace />} />
           <Route path="/work" element={<Guard module="home"><MyWorkPage /></Guard>} />
-          <Route path="/agents" element={<Guard module="rks_agents"><RksAgentsPage /></Guard>} />
+          <Route path="/agents" element={<Guard module="rks_agents"><AgentsRoot /></Guard>} />
           <Route path="/agents/:id" element={<Guard module="rks_agents"><RksAgentPage /></Guard>} />
           <Route path="/soa" element={<Guard module="soa"><>{rksLook ? <SoaHub /> : <SoaPage />}</></Guard>} />
           <Route path="/port-invoices" element={<Guard module="accounts"><PortInvoicesPage /></Guard>} />
