@@ -280,6 +280,8 @@ export interface VesselVoyageRecord {
 export interface SeaPortRecord {
   id: string
   name: string
+  /** Other spellings, " | " between them (Genoa, Cenova): every port box finds the port by them. */
+  otherNames?: string | null
   code: string | null
   country: string | null
   createdAt: string

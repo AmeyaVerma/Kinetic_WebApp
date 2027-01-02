@@ -11,8 +11,8 @@ interface Props {
   /** Sheet title and file name ("Agents", "Parties", "Lines"…). */
   title: string
   headers: string[]
-  /** Built when pressed, so a long list is only walked once. */
-  rows: () => (string | number | null | undefined)[][]
+  /** Built (or read) when pressed, so a long list is only walked once. */
+  rows: () => (string | number | null | undefined)[][] | Promise<(string | number | null | undefined)[][]>
   label?: string
   /** RKS: the export key the person must hold to see this button (hidden otherwise). */
   needs?: string
@@ -31,7 +31,7 @@ export function MasterExcelButton({ title, headers, rows, label = 'Download Exce
   const run = async () => {
     setBusy(true); setMsg('')
     try {
-      const why = await exportTable('xlsx', { title, headers, rows: rows().map((r) => r.map((v) => (v == null ? '' : v))) }, { company, logoUrl })
+      const why = await exportTable('xlsx', { title, headers, rows: (await rows()).map((r) => r.map((v) => (v == null ? '' : v))) }, { company, logoUrl })
       if (why) setMsg(why)
     } catch (e) { setMsg(e instanceof Error ? e.message : 'The download did not work.') } finally { setBusy(false) }
   }

@@ -114,6 +114,7 @@ export interface OpsEngine {
 const s = (v: unknown): string => (v == null ? '' : String(v))
 
 import { readAll } from '../../lib/readAll'
+import { knownPorts } from '../../lib/ports'
 import { allEmptiesBack } from '../../lib/emptyOffload'
 export { readAll }
 
@@ -242,11 +243,9 @@ async function loadStages(): Promise<Map<string, { engine: OpsEngine; etd: strin
 
 /** UN/LOCODE per sea port id, and per port name (key "name:<lower-case name>") for bookings that carry only the port text. */
 export async function loadPortCodes(): Promise<Map<string, string>> {
-  const portRead = (cols: string) => readAll((from, to) => supabase.from('sea_ports').select(cols).order('id').range(from, to))
-  let res = await portRead('id, code, name')
-  if (res.error) res = await portRead('id, code')
+  const res = await knownPorts()
   const out = new Map<string, string>()
-  for (const p of (res.data as { id: string; code: string | null; name?: string | null }[] | null) ?? []) {
+  for (const p of res.data) {
     const c = cleanLocode(p.code)
     if (!c) continue
     out.set(p.id, c)
@@ -347,9 +346,9 @@ export function progressOf(b: OpsBooking, steps: Step[], ticks: TickMap | null):
  * (the same rule as the old arrival sheet function, 0760). Ports with no country are left out.
  */
 export async function loadPortCountries(): Promise<Map<string, string>> {
-  const res = await readAll((from, to) => supabase.from('sea_ports').select('id, name, country').order('id').range(from, to))
+  const res = await knownPorts()
   const out = new Map<string, string>()
-  for (const p of (res.data as { id: string; name: string | null; country: string | null }[] | null) ?? []) {
+  for (const p of res.data) {
     const c = countryName(p.country)
     if (!c) continue
     out.set(p.id, c)

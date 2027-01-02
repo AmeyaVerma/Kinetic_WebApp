@@ -17,7 +17,7 @@ import { BackLink } from '../../components/ui/BackLink'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToSeaPort(row: any): SeaPortRecord {
-  return { id: row.id, name: row.name, code: row.code, country: row.country, createdAt: row.created_at }
+  return { id: row.id, name: row.name, code: row.code, country: row.country, otherNames: row.other_names, createdAt: row.created_at }
 }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function rowToTerminal(row: any): SeaPortTerminalRecord {
@@ -139,6 +139,7 @@ export function SeaPortDetailPage() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {text('Code', 'code', port.code)}
               {isAdmin ? <CountryPill value={port.country} onChange={(v) => updateField('country', v)} /> : <FieldPill label="Country" value={port.country ?? ''} />}
+              {text('Also called', 'otherNames', port.otherNames ?? null)}
             </div>
           </section>
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { TextInput } from '../ui/Field'
 import { supabase } from '../../lib/supabaseClient'
+import { findPorts } from '../../lib/ports'
 
 export type LaneKind = 'sea' | 'air' | 'road'
 export interface LanePlace {
@@ -30,10 +31,16 @@ export function LanePortField({ kind, value, placeholder, onSelect }: { kind: La
     const run = ++seq.current
     setLoading(true)
     const t = setTimeout(async () => {
+      if (kind === 'sea') {
+        const { rows: found } = await findPorts(query)
+        if (run !== seq.current) return
+        setRows(found.map((r) => ({ id: r.id, name: r.name, sub: [r.code, r.country].filter(Boolean).join(' · ') })))
+        setLoading(false)
+        return
+      }
       const safe = query.trim().replace(/[,%]/g, ' ')
-      const cols = kind === 'sea' ? 'id,name,code' : 'id,name,code,city'
-      let req = supabase.from(TABLE[kind]).select(cols)
-      if (safe) req = req.or(kind === 'sea' ? `name.ilike.%${safe}%,code.ilike.%${safe}%` : `name.ilike.%${safe}%,code.ilike.%${safe}%,city.ilike.%${safe}%`)
+      let req = supabase.from(TABLE[kind]).select('id,name,code,city')
+      if (safe) req = req.or(`name.ilike.%${safe}%,code.ilike.%${safe}%,city.ilike.%${safe}%`)
       const { data } = await req.order('name', { ascending: true }).limit(12)
       if (run !== seq.current) return
       setRows(((data as unknown as { id: string; name: string; code: string | null; city?: string | null }[]) ?? []).map((r) => ({ id: r.id, name: r.name, sub: [r.code, r.city].filter(Boolean).join(' · ') })))

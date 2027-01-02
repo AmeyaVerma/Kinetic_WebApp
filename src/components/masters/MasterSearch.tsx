@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Search } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
+import { findPorts } from '../../lib/ports'
 import { useBackState } from '../../lib/backState'
 
 interface Hit { kind: string; label: string; sub: string; to: string }
@@ -45,6 +46,7 @@ export function MasterSearch() {
     let live = true
     const t = setTimeout(() => {
       void Promise.all(SOURCES.map(async (src) => {
+        if (src.table === 'sea_ports') { const { rows } = await findPorts(term, 5); return rows.map((p) => { const r = p as unknown as Record<string, unknown>; return { kind: src.kind, label: src.label(r), sub: src.sub(r), to: src.to(r) } }) }
         const or = src.fields.map((f) => `${f}.ilike.%${term}%`).join(',')
         const { data, error } = await supabase.from(src.table).select(src.cols).or(or).limit(5)
         if (error || !data) return [] as Hit[]

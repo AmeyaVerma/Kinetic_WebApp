@@ -9,6 +9,7 @@ import { confirmInCompany } from '../../lib/confirmCompany'
 import { bookingIssueProblem } from '../../lib/issueGate'
 import { COMPANY_PUBLIC_COLS } from '../../lib/identity'
 import { supabase } from '../../lib/supabaseClient'
+import { knownPorts } from '../../lib/ports'
 import { useAuthStore, useCurrentUser } from '../../store/useAuthStore'
 import type { Booking } from '../../lib/types'
 import { BlDocument, BlBackside } from '../../lib/pdf/templates/BlFrontSheet'
@@ -222,18 +223,14 @@ export function DocumentMakerTab({ booking, onlyOwnDirection, croLine, only, onC
   }, [dbId])
   // The Ports master: names by id for transhipment legs.
   const [ports, setPorts] = useState<{ id: string; name: string }[]>([])
+  const legPorts = (booking.vesselLegs ?? []).map((l) => l.portId ?? '').filter(Boolean).join(',')
   useEffect(() => {
     let cancelled = false
-    void supabase
-      .from('sea_ports')
-      .select('id, name')
-      .then(({ data }) => {
-        if (!cancelled) setPorts((data as { id: string; name: string }[] | null) ?? [])
-      })
+    void knownPorts([], legPorts.split(',')).then(({ data }) => { if (!cancelled) setPorts(data) })
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [legPorts])
   const portNames = useMemo(() => Object.fromEntries(ports.map((p) => [p.id, p.name])), [ports])
 
   const podAgentId = booking.podAgentId
